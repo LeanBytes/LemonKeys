@@ -1,0 +1,121 @@
+---
+title: License API reference (Lemon Squeezy compatible)
+description: "The LemonKeys License API is a drop-in replacement for the Lemon Squeezy License API: same endpoints, parameters, JSON responses and errors."
+---
+
+The LemonKeys License API has the same three endpoints as the Lemon Squeezy License API, takes the same parameters and returns
+the same JSON. Point your client at `https://api.lemonkeys.io` (hosted) or your own instance instead of
+`https://api.lemonsqueezy.com` and keep everything else.
+
+## Basics
+
+- **Base URL:** `https://api.lemonkeys.io` for the hosted service, or your instance's URL when self-hosted.
+- **Authentication:** none. The license key is the credential, as with Lemon Squeezy.
+- **Requests:** `POST` with form-encoded (`application/x-www-form-urlencoded`) or JSON bodies. Responses are always JSON.
+- **Keys** match case-insensitively and surrounding whitespace is ignored.
+- **CORS** is open (`*`), so browser and Electron apps can call the API directly.
+- **Imported keys** keep their Lemon Squeezy `license_key.id`, instance IDs and `meta` IDs.
+
+## Activate a license key
+
+`POST /v1/licenses/activate` creates an instance (an activation) for a device and counts it against the key's activation
+limit. Store the returned `instance.id`: you need it to validate and deactivate.
+
+| Parameter       | Required | Description                                               |
+| --------------- | -------- | --------------------------------------------------------- |
+| `license_key`   | Yes      | The license key.                                          |
+| `instance_name` | Yes      | A label for the activation, for example the device name.  |
+
+```sh
+curl -X POST https://api.lemonkeys.io/v1/licenses/activate \
+  -H "Accept: application/json" \
+  -d "license_key=38b1460a-5104-4067-a91d-77b872934d51" \
+  -d "instance_name=Jane's MacBook"
+```
+
+```json title="200 OK"
+{
+  "activated": true,
+  "error": null,
+  "license_key": {
+    "id": 1,
+    "status": "active",
+    "key": "38b1460a-5104-4067-a91d-77b872934d51",
+    "activation_limit": 3,
+    "activation_usage": 1,
+    "created_at": "2025-01-24T14:15:07.000000Z",
+    "expires_at": null
+  },
+  "instance": {
+    "id": "47596ad9-a811-4ebf-ac8a-03fc7b6d2a17",
+    "name": "Jane's MacBook",
+    "created_at": "2026-11-27T09:12:44.000000Z"
+  },
+  "meta": {
+    "store_id": 1,
+    "order_id": 2,
+    "order_item_id": 3,
+    "product_id": 4,
+    "product_name": "Example App",
+    "variant_id": 5,
+    "variant_name": "Pro",
+    "customer_id": 6,
+    "customer_name": "Jane Doe",
+    "customer_email": "jane@example.com"
+  }
+}
+```
+
+## Validate a license key
+
+`POST /v1/licenses/validate` checks a key, and with `instance_id` also checks that this activation exists. Without
+`instance_id`, the response has `"instance": null`.
+
+| Parameter     | Required | Description                                  |
+| ------------- | -------- | -------------------------------------------- |
+| `license_key` | Yes      | The license key.                             |
+| `instance_id` | No       | The `instance.id` returned by activation.    |
+
+```sh
+curl -X POST https://api.lemonkeys.io/v1/licenses/validate \
+  -H "Accept: application/json" \
+  -d "license_key=38b1460a-5104-4067-a91d-77b872934d51" \
+  -d "instance_id=47596ad9-a811-4ebf-ac8a-03fc7b6d2a17"
+```
+
+The response has the same `license_key`, `instance` and `meta` objects as activation, led by `"valid": true`. Check
+`meta.store_id`, `meta.product_id` or `meta.variant_id` against the values your app expects, as the
+[Lemon Squeezy license key guide](https://docs.lemonsqueezy.com/guides/tutorials/license-keys) recommends; they stay the same
+after the migration.
+
+## Deactivate a license key
+
+`POST /v1/licenses/deactivate` removes an activation and frees a seat. Both `license_key` and `instance_id` are required. The
+response is `deactivated`, `error`, `license_key` and `meta`.
+
+```sh
+curl -X POST https://api.lemonkeys.io/v1/licenses/deactivate \
+  -H "Accept: application/json" \
+  -d "license_key=38b1460a-5104-4067-a91d-77b872934d51" \
+  -d "instance_id=47596ad9-a811-4ebf-ac8a-03fc7b6d2a17"
+```
+
+## Errors
+
+| Status | When                                                                              | Body                                                                                       |
+| ------ | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 404    | Unknown license key                                                               | `{"valid":false,"error":"license_key not found."}`                                         |
+| 404    | Unknown instance for this key                                                     | `{"valid":false,"error":"instance_id not found."}`                                         |
+| 422    | Missing parameter                                                                 | `{"message":"The license key field is required.","errors":{"license_key":["…"]}}`          |
+| 400    | Activation limit reached, key disabled or expired, or the seller's account inactive | `activated`/`valid` is `false`, `error` explains why, with `license_key` and `meta` where known |
+
+The first key of the body is `activated`, `valid` or `deactivated`, matching the endpoint. Status values are the Lemon Squeezy
+ones: `inactive` (no activations yet), `active`, `expired` and `disabled`. Timestamps use Lemon Squeezy's format,
+`2026-11-27T09:12:44.000000Z`.
+
+## Compatibility notes
+
+- The 404 and 422 bodies and the CORS headers match `api.lemonsqueezy.com` byte for byte (checked on November 27, 2026).
+- `null` and `0` activation limits from Lemon Squeezy both mean unlimited.
+- Activations a device made on Lemon Squeezy after your import are fetched the first time it validates with LemonKeys, while
+  Lemon Squeezy is still connected. See [running both in parallel](/docs/lemon-squeezy-import#running-both-in-parallel).

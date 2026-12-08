@@ -1,0 +1,90 @@
+---
+title: Development
+description: Run LemonKeys locally in both editions, run the compatibility tests, find your way around the code, and deploy the hosted edition.
+---
+
+LemonKeys is a single Next.js app: website, dashboard and License API. It is open source under the AGPL-3.0; contributions are
+welcome as pull requests on [GitHub](https://github.com/LeanBytes/lemonkeys).
+
+## Hosted edition locally (Supabase Auth)
+
+This is the everyday setup. [Supabase's CLI](https://supabase.com/docs/guides/local-development) runs Postgres, Auth and a mail
+catcher in Docker:
+
+```sh
+npx supabase start          # Postgres :54322, API and Auth :54321, Studio :54323, Mailpit :54324
+npx supabase status         # shows the publishable key
+```
+
+```sh title=".env.local"
+DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54322/postgres
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_…
+```
+
+```sh
+npm install
+npm run migrate
+npm run dev                 # http://localhost:3000
+```
+
+Sign-up confirmation and password reset emails show up in Mailpit at http://localhost:54324.
+
+GitHub sign-in appears on the login page as soon as the Supabase project has the GitHub provider switched on. Locally, create a
+GitHub OAuth app with the callback URL `http://127.0.0.1:54321/auth/v1/callback`, then set
+`auth.external.github` in `supabase/config.jsonc` to `enabled: true` with its client ID and secret (as `env(...)` references),
+and restart Supabase.
+
+## Self-hosted edition locally (owner password)
+
+`docker-compose.dev.yml` builds the app from source, with Supabase's Postgres image and Mailpit for key emails:
+
+```sh
+cp .env.example .env        # set OWNER_PASSWORD and ENCRYPTION_KEY
+docker compose -f docker-compose.dev.yml up --build
+```
+
+The app runs on http://localhost:3000, Mailpit on http://localhost:8025 and Postgres on `localhost:54339`.
+
+## Tests
+
+The License API suite checks byte-level compatibility with Lemon Squeezy against a running app and its database:
+
+```sh
+npm test                                                          # hosted edition (Postgres on 54322)
+DATABASE_URL=postgres://postgres:postgres@localhost:54339/postgres npm test   # docker-compose.dev.yml
+```
+
+## Code map
+
+| Path                                                        | What                                                       |
+| ----------------------------------------------------------- | ---------------------------------------------------------- |
+| `lib/license-api.ts`, `app/v1/licenses/[action]/route.ts`   | Lemon Squeezy-compatible License API                       |
+| `lib/lemonsqueezy.ts`, `app/api/webhooks/lemonsqueezy/`     | Import, re-sync and Lemon Squeezy webhooks                 |
+| `lib/issuing.ts`, `app/api/webhooks/stripe/`, `app/claim/`  | Keys from the seller's Stripe checkouts, key emails        |
+| `lib/auth.ts`, `proxy.ts`, `app/auth/callback/`             | Supabase Auth (hosted) or the owner password (self-hosted) |
+| `lib/billing.ts`, `app/api/webhooks/billing/`               | Hosted plans, key limits, 14-day grace period              |
+| `app/dashboard/`                                            | Seller dashboard (server actions, no client JavaScript)    |
+| `app/(site)/`, `content/docs/`                              | Website and these docs                                     |
+| `db/migrations/`                                            | SQL migrations, applied by `scripts/migrate.mjs` on start  |
+
+## Releases
+
+Every push to `main` publishes `ghcr.io/leanbytes/lemonkeys:latest` for amd64 and arm64; a tag such as `v1.2.3` also publishes
+`:1.2.3` and `:1.2`. See `.github/workflows/docker-image.yml`.
+
+## Deploying the hosted edition
+
+1. **Supabase:** create a project in Frankfurt. Copy the transaction pooler string (port 6543) into `DATABASE_URL`; TLS is
+   added and verified. Copy the project URL and publishable key into `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Under
+   **Authentication**, set the site URL to your domain, add `https://<domain>/auth/callback` as a redirect URL, configure
+   custom SMTP for auth emails, and switch on the GitHub provider (GitHub OAuth app callback:
+   `https://<project-ref>.supabase.co/auth/v1/callback`). All tables have row level security enabled, so the Data API exposes
+   nothing.
+2. **Vercel** (Pro plan, imports run up to 800 seconds): import the repository and set the variables from the
+   [configuration reference](/docs/configuration) for Production only. Production builds run the migrations first;
+   `vercel.json` pins the functions to Frankfurt, next to the database.
+3. **Domains:** `lemonkeys.io` (primary, `www` redirects to it) and `api.lemonkeys.io` on the same project; the License API
+   answers on both. Webhooks go to the apex, so it must not redirect. `docs.lemonkeys.io` redirects to `lemonkeys.io/docs`.
+4. **Stripe:** run `npm run stripe:setup` against the live account, activate Managed Payments, allow plan switching in the
+   customer portal, and add the `/api/webhooks/billing` endpoint for `checkout.session.completed` and `customer.subscription.*`.

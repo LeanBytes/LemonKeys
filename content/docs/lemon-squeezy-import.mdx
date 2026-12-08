@@ -1,0 +1,61 @@
+---
+title: Importing from Lemon Squeezy
+description: What the one-click Lemon Squeezy import copies, how webhooks keep both services in sync, and how to run them in parallel until the shutdown.
+---
+
+## Run the import
+
+1. In Lemon Squeezy, create an API key under [**Settings → API**](https://app.lemonsqueezy.com/settings/api). Use a live-mode
+   key: test-mode keys only see test data.
+   Lemon Squeezy API keys are valid for one year.
+2. In the LemonKeys dashboard, paste the key under **Import from Lemon Squeezy** and choose **Import keys**.
+
+The import is idempotent: run **Sync now** any time to pick up changes. It never touches activations created in LemonKeys.
+
+## Keep syncing, or import once
+
+With **Keep syncing** on (the default), LemonKeys stores the API key encrypted (AES-256-GCM) and registers webhooks, so both
+services can run side by side until the shutdown. With it off, the key is used for this one import and never stored, and no
+webhooks are registered; import again later by pasting a key.
+
+Stored Lemon Squeezy keys are deleted automatically after April 30, 2027, a month after Lemon Squeezy stops, when they have no use
+left. You can also delete yours any time with **Disconnect**, and revoke the key in Lemon Squeezy afterwards.
+
+## What gets copied
+
+| Lemon Squeezy                          | LemonKeys                                                              |
+| -------------------------------------- | ---------------------------------------------------------------------- |
+| License keys and their `id`            | Same key value; `license_key.id` keeps the Lemon Squeezy id            |
+| Status, disabled flag, expiry, activation limit | Copied; `null` and `0` limits mean unlimited                  |
+| Activations (license key instances)    | Same instance UUIDs, so stored `instance_id`s keep validating          |
+| Customer name and email                | `meta.customer_name`, `meta.customer_email`                            |
+| Store, order, product and variant IDs  | Same IDs in `meta`, so `meta.product_id` checks keep passing           |
+| Product and variant names              | `meta.product_name`, `meta.variant_name`, and one product per variant  |
+
+LemonKeys reads `/v1/license-keys` (with their order items), `/v1/license-key-instances` and `/v1/stores` through the
+[Lemon Squeezy API](https://docs.lemonsqueezy.com/api). Lemon Squeezy's own orders export has no license key columns, so the API
+is the only way to get keys and activations out.
+
+## Webhooks
+
+The import registers a webhook in each store for `license_key_created` and `license_key_updated`, signed with your account's
+secret. New and changed keys then arrive within seconds.
+
+Webhooks are only registered when the instance has a public https `APP_URL`. Otherwise, or to set one up by hand, use the URL
+and signing secret shown under **Webhook details** in the dashboard. See [webhooks](/docs/webhooks).
+
+## Running both in parallel
+
+Until March 31, 2027, older versions of your app keep talking to Lemon Squeezy while updated ones talk to LemonKeys:
+
+- **New keys** sold on Lemon Squeezy arrive by webhook.
+- **New activations** made on Lemon Squeezy are fetched the first time that device validates or deactivates with LemonKeys.
+- **Deactivations** made on Lemon Squeezy are mirrored the next time you sync.
+- **Activations made in LemonKeys** stay in LemonKeys; Lemon Squeezy never sees them.
+
+When Lemon Squeezy has shut down, choose **Disconnect**. Every imported key keeps working.
+
+## Limits
+
+- The import runs inside one request, which is fine for tens of thousands of keys. Very large stores may need several syncs.
+- Lemon Squeezy allows 300 API calls a minute; the import waits and retries when it hits the limit.

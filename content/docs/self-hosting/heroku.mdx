@@ -1,0 +1,53 @@
+---
+title: How to deploy LemonKeys to Heroku
+description: Deploy LemonKeys to Heroku in one click with a Basic dyno and Heroku Postgres, about $12 a month, then add your domain.
+---
+
+<HerokuButton href="https://www.heroku.com/deploy?template=https://github.com/LeanBytes/lemonkeys" />
+
+<JsonLd
+  data={{
+    "@context": "https://schema.org",
+    "@type": "HowTo",
+    name: "Deploy LemonKeys to Heroku",
+    tool: [{ "@type": "HowToTool", name: "Heroku account" }],
+    step: [
+      { "@type": "HowToStep", position: 1, name: "Click Deploy to Heroku and enter OWNER_PASSWORD" },
+      { "@type": "HowToStep", position: 2, name: "Sign in with OWNER_PASSWORD" },
+      { "@type": "HowToStep", position: 3, name: "Add your own domain under Settings, Domains" },
+      { "@type": "HowToStep", position: 4, name: "Set APP_URL under Settings, Config Vars" },
+      { "@type": "HowToStep", position: 5, name: "Import your keys from Lemon Squeezy" },
+    ],
+  }}
+/>
+
+## What the button creates
+
+The button uses the [Heroku Button](https://devcenter.heroku.com/articles/heroku-button) with the `app.json` and `heroku.yml` in
+the repository, and builds the same Docker image as Docker Compose. It creates:
+
+- A Basic web dyno for [$7 a month](https://devcenter.heroku.com/articles/dyno-types). Eco dynos cost less but
+  [sleep after 30 minutes without traffic](https://devcenter.heroku.com/articles/eco-dyno-hours), which delays the next license
+  check.
+- A Heroku Postgres Essential-0 database, [1 GB for $5 a month](https://elements.heroku.com/addons/heroku-postgresql), connected
+  over the SSL that [Heroku Postgres requires](https://devcenter.heroku.com/articles/connecting-heroku-postgres).
+- A random `ENCRYPTION_KEY`. Heroku asks you for `OWNER_PASSWORD`, your login.
+
+Prices are Heroku's, as listed on November 27, 2026.
+
+## After the deploy
+
+1. **Sign in.** When the build finishes, open the app and sign in with `OWNER_PASSWORD`. There is one owner per instance and no
+   sign-up page, so nobody else can claim it.
+2. **Add your own domain.** Under **Settings → Domains**, add a domain such as `licenses.example.com` and point a CNAME at the
+   DNS target Heroku shows. A domain you own means you can change hosts later without shipping another app update.
+3. **Set `APP_URL`.** Under **Settings → Config Vars**, set `APP_URL` to `https://licenses.example.com` (or the herokuapp.com
+   address). Webhooks and email links use it; the dashboard reminds you until it is set.
+4. **Add email (optional).** Set `SMTP_URL`, for example `smtps://resend:re_…@smtp.resend.com:465`, so buyers receive their
+   keys by email. See [key emails](/docs/key-emails).
+5. **Import your keys** from Lemon Squeezy in the dashboard and point your app's License API calls at your domain.
+
+## Why not an Eco dyno?
+
+Eco dynos sleep after 30 minutes without traffic, and the first license check after that waits for the dyno to wake up. A Basic
+dyno stays awake, so activations and validations answer right away.

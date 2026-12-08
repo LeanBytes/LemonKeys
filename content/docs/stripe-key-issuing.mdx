@@ -1,0 +1,52 @@
+---
+title: Issuing license keys from Stripe Managed Payments
+description: Connect your Stripe account so every paid Stripe Managed Payments checkout gets a license key with your Lemon Squeezy product and variant IDs.
+---
+
+Stripe Managed Payments handles payment, tax and receipts but doesn't deliver license keys. LemonKeys listens to your Stripe
+checkouts and issues the keys.
+
+## Connect Stripe
+
+1. In the LemonKeys dashboard, under **Sell new keys with Stripe**, choose **Create one in Stripe**. It opens Stripe's
+   [restricted key page](https://dashboard.stripe.com/apikeys/create?name=LemonKeys&permissions%5B0%5D=rak_checkout_session_read&permissions%5B1%5D=rak_webhook_write)
+   for a key named LemonKeys. The key needs **Checkout Sessions: Read** and **Webhook Endpoints: Write**.
+2. Create the key, paste it into the dashboard and choose **Connect Stripe**.
+
+LemonKeys creates the webhook endpoint in your Stripe account. If the instance has no public https URL yet (for example while
+developing), the dashboard also asks for a **Webhook signing secret**: run
+`stripe listen --forward-to localhost:3000/api/webhooks/stripe/<account-id>` and paste the `whsec_…` secret it prints.
+
+## Link your products
+
+Every Lemon Squeezy variant you imported is a row under **Link your products**. Pick the Stripe product that sells it now in
+**Sold on Stripe as** and choose **Save**. New keys then carry the same store, product and variant IDs as the keys you sold on
+Lemon Squeezy, so your app's `meta.product_id` checks keep passing. Lemon Squeezy's migration tool creates one Stripe product per
+variant.
+
+Per row you also set **Activations** (blank means unlimited) and **Valid for (days)** (blank means forever, or until the
+subscription ends). If LemonKeys can't list your Stripe products, the field takes a Stripe product (`prod_…`) or price
+(`price_…`) ID instead.
+
+## What happens on each event
+
+| Stripe event                                                        | What LemonKeys does                                                        |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `checkout.session.completed`, `checkout.session.async_payment_succeeded` | Issues one key per linked line item and emails it to the buyer        |
+| `customer.subscription.deleted`                                     | Marks the subscription's keys as expired, like Lemon Squeezy did           |
+| `charge.refunded`                                                   | Disables the key of a fully refunded one-time purchase                     |
+
+- **Retries are safe:** each checkout line item is issued once, however often Stripe delivers the event.
+- **Quantity above 1** gives one key whose activation limit is multiplied by the quantity.
+- **Failed emails** make the webhook fail, so Stripe retries it and the email is sent again.
+
+## Show the key after checkout
+
+Set your Checkout or Payment Link success URL to
+`https://lemonkeys.io/claim/<account-id>?session_id={CHECKOUT_SESSION_ID}` (your own domain when self-hosted). The page shows
+the key right after payment and issues it if the webhook hasn't arrived yet. The exact URL is in your dashboard under
+**Connect Stripe → Show the key right after checkout**.
+
+## Issue a key by hand
+
+For support cases, giveaways or press, use **Issue a key by hand** in the dashboard and optionally email it to the recipient.

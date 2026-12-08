@@ -1,0 +1,35 @@
+---
+title: Webhooks
+description: The webhook endpoints LemonKeys receives from Lemon Squeezy and Stripe, how they are verified, and which events they handle.
+---
+
+LemonKeys registers these webhooks for you when the instance has a public https `APP_URL`. The `<account-id>` and signing
+secrets are shown in the dashboard.
+
+## Lemon Squeezy
+
+`POST /api/webhooks/lemonsqueezy/<account-id>`
+
+- **Events:** `license_key_created`, `license_key_updated`
+- **Verification:** the `X-Signature` header must be the HMAC-SHA256 hex digest of the raw body, keyed with your account's
+  signing secret. Anything else gets `401`.
+- **Handling:** LemonKeys re-reads the key from the Lemon Squeezy API (the payload has no variant names), so duplicate or
+  retried deliveries are harmless.
+
+## Stripe (key issuing)
+
+`POST /api/webhooks/stripe/<account-id>`
+
+- **Events:** `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.deleted`,
+  `charge.refunded`
+- **Verification:** the `Stripe-Signature` header, checked with the endpoint secret stored when you connected Stripe. Invalid
+  signatures get `400`.
+- **Handling:** see [Stripe key issuing](/docs/stripe-key-issuing#what-happens-on-each-event). Processing errors return `500`,
+  so Stripe retries.
+
+## Stripe (hosted billing)
+
+`POST /api/webhooks/billing`
+
+Only on the hosted service: LemonKeys' own Stripe account reports `checkout.session.completed` and
+`customer.subscription.*` events for plan changes. Self-hosted instances answer `404`.

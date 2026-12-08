@@ -1,0 +1,201 @@
+// Pulls license keys, activations and products out of a Lemon Squeezy store and keeps them in sync.
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { assertRoom, refreshStanding } from "./billing";
+import { q } from "./db";
+import { decrypt, encrypt } from "./secrets";
+
+const API = "https://api.lemonsqueezy.com";
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Res = { id: string; type: string; attributes: Record<string, any> };
+type Doc<T> = { data: T; included?: Res[]; meta?: { page: { lastPage: number; total: number }; test_mode?: boolean } };
+
+async function ls<T>(apiKey: string, path: string, init: RequestInit = {}, timeout = 20_000): Promise<Doc<T>> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(API + path, {
+      ...init,
+      headers: {
+        Accept: "application/vnd.api+json",
+        "Content-Type": "application/vnd.api+json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      signal: AbortSignal.timeout(timeout),
+    });
+    // ponytail: fixed 15s backoff, LS sends no Retry-After (limit is 300 requests/minute)
+    if (res.status === 429 && attempt < 5) {
+      await new Promise((r) => setTimeout(r, 15_000));
+      continue;
+    }
+    if (!res.ok) throw new Error(`Lemon Squeezy API answered ${res.status} for ${path.split("?")[0]}`);
+    return res.json();
+  }
+}
+
+// Every page of a list endpoint (100 per page, the LS maximum).
+async function list(apiKey: string, path: string, timeout?: number) {
+  const out = { data: [] as Res[], included: [] as Res[] };
+  for (let page = 1, last = 1; page <= last; page++) {
+    const sep = path.includes("?") ? "&" : "?";
+    const r = await ls<Res[]>(apiKey, `${path}${sep}page[size]=100&page[number]=${page}`, {}, timeout);
+    out.data.push(...r.data);
+    out.included.push(...(r.included ?? []));
+    last = r.meta?.page.lastPage ?? 1;
+  }
+  return out;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function keyRow(k: Res, item: Record<string, any> | undefined) {
+  const a = k.attributes;
+  return {
+    ls_id: Number(k.id),
+    key: a.key,
+    status: a.status,
+    disabled: Boolean(a.disabled) || a.status === "disabled",
+    // ponytail: LS doesn't document how "unlimited" is encoded; treat null and 0 as unlimited
+    activation_limit: a.activation_limit > 0 ? a.activation_limit : null,
+    expires_at: a.expires_at,
+    created_at: a.created_at,
+    store_id: a.store_id ?? 0,
+    order_id: a.order_id ?? 0,
+    order_item_id: a.order_item_id ?? 0,
+    product_id: a.product_id ?? 0,
+    product_name: item?.product_name ?? "",
+    variant_id: item?.variant_id ?? 0,
+    variant_name: item?.variant_name ?? "",
+    customer_id: a.customer_id ?? 0,
+    customer_name: a.user_name ?? "",
+    customer_email: a.user_email ?? "",
+  };
+}
+type KeyRow = ReturnType<typeof keyRow>;
+
+const KEY_COLS =
+  "ls_id bigint, key text, status text, disabled boolean, activation_limit int, expires_at timestamptz, created_at timestamptz, store_id bigint, order_id bigint, order_item_id bigint, product_id bigint, product_name text, variant_id bigint, variant_name text, customer_id bigint, customer_name text, customer_email text";
+
+async function upsertKeys(tenantId: string, rows: KeyRow[]) {
+  for (let i = 0; i < rows.length; i += 500) {
+    await q(
+      `insert into license_keys (tenant_id, source, ls_id, key, status, disabled, activation_limit, expires_at, created_at,
+         store_id, order_id, order_item_id, product_id, product_name, variant_id, variant_name, customer_id, customer_name, customer_email)
+       select $1, 'lemonsqueezy', x.* from jsonb_to_recordset($2::jsonb) as x(${KEY_COLS})
+       on conflict (tenant_id, ls_id) do update set
+         key = excluded.key, status = excluded.status, disabled = excluded.disabled,
+         activation_limit = excluded.activation_limit, expires_at = excluded.expires_at,
+         customer_name = excluded.customer_name, customer_email = excluded.customer_email,
+         product_name = coalesce(nullif(excluded.product_name, ''), license_keys.product_name),
+         variant_id = coalesce(nullif(excluded.variant_id, 0), license_keys.variant_id),
+         variant_name = coalesce(nullif(excluded.variant_name, ''), license_keys.variant_name),
+         updated_at = now()`,
+      [tenantId, JSON.stringify(rows.slice(i, i + 500))],
+    );
+  }
+}
+
+// Instance UUIDs are kept, so devices that activated on Lemon Squeezy validate unchanged.
+async function upsertInstances(tenantId: string, instances: Res[], lsKeyId: number | null) {
+  for (let i = 0; i < instances.length; i += 1000) {
+    await q(
+      `insert into instances (id, license_key_id, name, source, created_at)
+       select x.identifier, k.id, coalesce(x.name, ''), 'lemonsqueezy', x.created_at
+       from jsonb_to_recordset($2::jsonb) as x(identifier uuid, license_key_id bigint, name text, created_at timestamptz)
+       join license_keys k on k.tenant_id = $1 and k.ls_id = x.license_key_id
+       on conflict (id) do update set name = excluded.name where instances.license_key_id = excluded.license_key_id`,
+      [tenantId, JSON.stringify(instances.slice(i, i + 1000).map((r) => r.attributes))],
+    );
+  }
+  // Mirror deactivations done on Lemon Squeezy. Activations made in LemonKeys are never touched.
+  await q(
+    `delete from instances i using license_keys k
+     where i.license_key_id = k.id and k.tenant_id = $1 and i.source = 'lemonsqueezy'
+       and ($3::bigint is null or k.ls_id = $3) and not (i.id = any($2::uuid[]))`,
+    [tenantId, instances.map((r) => r.attributes.identifier), lsKeyId],
+  );
+}
+
+export async function refreshInstances(tenantId: string, apiKey: string, lsKeyId: number, timeout?: number) {
+  const { data } = await list(apiKey, `/v1/license-key-instances?filter[license_key_id]=${lsKeyId}`, timeout);
+  await upsertInstances(tenantId, data, lsKeyId);
+}
+
+// Each LS variant becomes a product template, so keys issued later carry the same store/product/variant IDs.
+async function upsertProducts(tenantId: string) {
+  await q(
+    `insert into products (tenant_id, store_id, product_id, product_name, variant_id, variant_name, activation_limit)
+     select distinct on (product_id, variant_id) tenant_id, store_id, product_id, product_name, variant_id, variant_name, activation_limit
+     from license_keys where tenant_id = $1 and source = 'lemonsqueezy' and variant_id <> 0
+     order by product_id, variant_id, ls_id desc
+     on conflict (tenant_id, product_id, variant_id)
+       do update set product_name = excluded.product_name, variant_name = excluded.variant_name`,
+    [tenantId],
+  );
+}
+
+async function registerWebhooks(tenantId: string, apiKey: string, secret: string, appUrl: string, testMode: boolean) {
+  if (!appUrl.startsWith("https://")) return false; // Lemon Squeezy can't reach localhost
+  const url = `${appUrl}/api/webhooks/lemonsqueezy/${tenantId}`;
+  for (const store of (await list(apiKey, "/v1/stores")).data) {
+    const hooks = await list(apiKey, `/v1/webhooks?filter[store_id]=${store.id}`);
+    if (hooks.data.some((h) => h.attributes.url === url)) continue; // same URL means same tenant secret
+    await ls(apiKey, "/v1/webhooks", {
+      method: "POST",
+      body: JSON.stringify({
+        data: {
+          type: "webhooks",
+          attributes: { url, events: ["license_key_created", "license_key_updated"], secret, test_mode: testMode },
+          relationships: { store: { data: { type: "stores", id: store.id } } },
+        },
+      }),
+    });
+  }
+  return true;
+}
+
+// The one-click migration. Idempotent: run it again any time to re-sync.
+// keepSync=false imports once: the API key is not stored and no webhooks are registered.
+export async function importFromLemonSqueezy(tenantId: string, apiKey: string, appUrl: string, keepSync = true) {
+  const me = await ls(apiKey, "/v1/users/me"); // fails fast on a bad key
+  const total = (await ls<Res[]>(apiKey, "/v1/license-keys?page[size]=1")).meta?.page.total ?? 0;
+  const [{ n: known }] = await q("select count(*)::int n from license_keys where tenant_id = $1 and source = 'lemonsqueezy'", [tenantId]);
+  await assertRoom(tenantId, Math.max(0, total - known));
+
+  const keys = await list(apiKey, "/v1/license-keys?include=order-item");
+  const items = new Map(keys.included.filter((r) => r.type === "order-items").map((r) => [Number(r.id), r.attributes]));
+  if (keys.data.some((k) => !items.has(k.attributes.order_item_id))) {
+    // ponytail: `include` isn't documented for license keys; fall back to listing every order item
+    for (const r of (await list(apiKey, "/v1/order-items")).data) items.set(Number(r.id), r.attributes);
+  }
+  const rows = keys.data.map((k) => keyRow(k, items.get(k.attributes.order_item_id)));
+  await upsertKeys(tenantId, rows);
+
+  const instances = await list(apiKey, "/v1/license-key-instances");
+  await upsertInstances(tenantId, instances.data, null);
+  await upsertProducts(tenantId);
+
+  const [t] = await q("update tenants set ls_api_key = $2, ls_synced_at = now() where id = $1 returning ls_webhook_secret", [
+    tenantId,
+    keepSync ? encrypt(apiKey) : null,
+  ]);
+  const webhooks = keepSync && (await registerWebhooks(tenantId, apiKey, t.ls_webhook_secret, appUrl, me.meta?.test_mode === true));
+  await refreshStanding(tenantId);
+  return { keys: rows.length, instances: instances.data.length, webhooks, kept: keepSync };
+}
+
+export async function syncLemonSqueezyKey(tenantId: string, lsKeyId: number) {
+  const [t] = await q("select ls_api_key from tenants where id = $1", [tenantId]);
+  if (!t?.ls_api_key) return;
+  const apiKey = decrypt(t.ls_api_key);
+  const r = await ls<Res>(apiKey, `/v1/license-keys/${lsKeyId}?include=order-item`);
+  const item =
+    r.included?.find((x) => x.type === "order-items")?.attributes ??
+    (await ls<Res>(apiKey, `/v1/license-keys/${lsKeyId}/order-item`).catch(() => null))?.data?.attributes;
+  await upsertKeys(tenantId, [keyRow(r.data, item)]);
+  await refreshInstances(tenantId, apiKey, lsKeyId);
+  await upsertProducts(tenantId);
+  await refreshStanding(tenantId);
+}
+
+export function verifyLemonSqueezySignature(raw: string, signature: string | null, secret: string) {
+  const expected = createHmac("sha256", secret).update(raw).digest();
+  const given = Buffer.from(signature ?? "", "hex");
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}

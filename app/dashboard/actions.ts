@@ -1,0 +1,229 @@
+"use server";
+
+import { redirect, unstable_rethrow } from "next/navigation";
+import { requireTenant, signOut as endSession, type Tenant } from "@/lib/auth";
+import { assertRoom, checkoutUrl, isPlan, portalUrl, refreshStanding } from "@/lib/billing";
+import { q } from "@/lib/db";
+import {
+  connectStripe,
+  DEFAULT_BODY,
+  DEFAULT_SUBJECT,
+  emailKey,
+  issueKey,
+  type IssuedKey,
+  type Product,
+} from "@/lib/issuing";
+import { importFromLemonSqueezy } from "@/lib/lemonsqueezy";
+import { decrypt } from "@/lib/secrets";
+
+const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
+const str = (fd: FormData, k: string, max = 500) => String(fd.get(k) ?? "").trim().slice(0, max);
+const intOrNull = (v: string) => (v === "" ? null : Math.max(0, Math.trunc(Number(v)) || 0));
+
+// Runs a mutation, then returns to `path` with the outcome as a flash message.
+async function act(path: string, fn: () => Promise<string | void>) {
+  let msg: string;
+  try {
+    msg = (await fn()) ?? "Saved.";
+  } catch (e) {
+    unstable_rethrow(e);
+    msg = (e as { code?: string }).code === "23505" ? "Error: that value is already used." : `Error: ${(e as Error).message}`;
+  }
+  redirect(`${path}?msg=${encodeURIComponent(msg)}`);
+}
+
+async function saveEmailFields(t: Tenant, fd: FormData) {
+  const supportEmail = str(fd, "support_email", 200);
+  if (supportEmail && !/^\S+@\S+\.\S+$/.test(supportEmail)) throw new Error("The reply-to address isn't an email address.");
+  // Untouched defaults are stored as null, so improvements to the default reach everyone.
+  const subject = str(fd, "email_subject", 200);
+  const body = str(fd, "email_body", 5000).replaceAll("\r\n", "\n");
+  const [saved] = await q<Tenant>(
+    `update tenants set store_name = nullif($2, ''), support_email = nullif($3, ''),
+       email_subject = nullif($4, ''), email_body = nullif($5, '')
+     where id = $1 returning *`,
+    [
+      t.id,
+      str(fd, "store_name", 100),
+      supportEmail,
+      subject === DEFAULT_SUBJECT ? "" : subject,
+      body === DEFAULT_BODY ? "" : body,
+    ],
+  );
+  return saved;
+}
+
+export async function saveEmailSettings(fd: FormData) {
+  const t = await requireTenant();
+  await act("/dashboard", async () => {
+    await saveEmailFields(t, fd);
+    return "Email settings saved.";
+  });
+}
+
+// Saves, then sends the key email to the seller with their first product as sample data.
+export async function sendTestEmail(fd: FormData) {
+  const t = await requireTenant();
+  await act("/dashboard", async () => {
+    const saved = await saveEmailFields(t, fd);
+    const [p] = await q<Product>("select * from products where tenant_id = $1 order by id limit 1", [t.id]);
+    const sample: IssuedKey = {
+      id: 0,
+      key: "38b1460a-5104-4067-a91d-77b872934d51",
+      product_name: p?.product_name ?? "Example App",
+      variant_name: p?.variant_name ?? "Default",
+      activation_limit: p ? p.activation_limit : 3,
+      expires_at: null,
+      customer_name: "Jane Doe",
+      customer_email: t.email,
+      emailed_at: null,
+    };
+    return (await emailKey(sample, saved))
+      ? `Saved, and sent a test email to ${t.email}.`
+      : "Error: saved, but SMTP_URL isn't configured, so no email was sent.";
+  });
+}
+
+// Import and re-sync are the same idempotent operation; re-sync reuses the stored key.
+export async function importLemonSqueezy(fd: FormData) {
+  const t = await requireTenant();
+  await act("/dashboard", async () => {
+    const apiKey = str(fd, "api_key", 5000) || (t.ls_api_key ? decrypt(t.ls_api_key) : "");
+    if (!apiKey) throw new Error("Paste a Lemon Squeezy API key.");
+    // "Sync now" reuses the stored key, so it keeps syncing; a pasted key follows the checkbox.
+    const keepSync = fd.has("api_key") ? fd.get("keep_sync") === "on" : true;
+    const r = await importFromLemonSqueezy(t.id, apiKey, appUrl(), keepSync);
+    const sync = !r.kept
+      ? " The Lemon Squeezy key was not stored."
+      : r.webhooks
+        ? " Webhooks registered."
+        : " Webhooks not registered: this instance has no public https URL yet.";
+    return `Imported ${r.keys} keys and ${r.instances} activations.${sync}`;
+  });
+}
+
+export async function disconnectLemonSqueezy() {
+  const t = await requireTenant();
+  await act("/dashboard", async () => {
+    await q("update tenants set ls_api_key = null where id = $1", [t.id]);
+    return "Lemon Squeezy disconnected. Imported keys keep working.";
+  });
+}
+
+export async function connectStripeAccount(fd: FormData) {
+  const t = await requireTenant();
+  await act("/dashboard", async () => {
+    await assertRoom(t.id, 0);
+    const apiKey = str(fd, "api_key", 300);
+    if (!/^(sk|rk)_(live|test)_\w+$/.test(apiKey)) throw new Error("Paste a Stripe restricted key (rk_…) or secret key (sk_…).");
+    const secret = str(fd, "webhook_secret", 300);
+    if (secret && !secret.startsWith("whsec_")) throw new Error("A webhook signing secret starts with whsec_.");
+    await connectStripe(t.id, apiKey, secret, appUrl());
+    return "Stripe connected. Now link your products.";
+  });
+}
+
+export async function disconnectStripe() {
+  const t = await requireTenant();
+  await act("/dashboard", async () => {
+    await q("update tenants set stripe_api_key = null, stripe_webhook_secret = null where id = $1", [t.id]);
+    return "Stripe disconnected. No new keys will be issued.";
+  });
+}
+
+export async function saveProduct(fd: FormData) {
+  const t = await requireTenant();
+  await act("/dashboard", async () => {
+    const stripeRef = str(fd, "stripe_ref", 100) || null;
+    if (stripeRef && !/^(price|prod)_\w+$/.test(stripeRef)) throw new Error("Use a Stripe price_… or prod_… ID.");
+    const values = [t.id, intOrNull(str(fd, "activation_limit")), intOrNull(str(fd, "expires_after_days")), stripeRef];
+    const id = Number(str(fd, "id"));
+    if (id) {
+      await q("update products set activation_limit = $2, expires_after_days = $3, stripe_ref = $4 where tenant_id = $1 and id = $5", [
+        ...values,
+        id,
+      ]);
+      return "Product saved.";
+    }
+    const name = str(fd, "product_name", 200);
+    if (!name) throw new Error("Product name is required.");
+    await assertRoom(t.id, 0);
+    // New products get their own id as product/variant id, and the store id of imported products.
+    await q(
+      `insert into products (id, tenant_id, activation_limit, expires_after_days, stripe_ref, product_name, variant_name, store_id, product_id, variant_id)
+       select n, $1::text, $2::int, $3::int, $4::text, $5::text, $6::text,
+         coalesce((select max(store_id) from products where tenant_id = $1), 0), n, n
+       from (select nextval(pg_get_serial_sequence('products', 'id')) as n) s`,
+      [...values, name, str(fd, "variant_name", 200) || "Default"],
+    );
+    return "Product added.";
+  });
+}
+
+export async function issueManualKey(fd: FormData) {
+  const t = await requireTenant();
+  await act("/dashboard", async () => {
+    const email = str(fd, "email", 200);
+    if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error("Enter the buyer's email address.");
+    const [p] = await q<Product>("select * from products where tenant_id = $1 and id = $2", [t.id, Number(str(fd, "product"))]);
+    if (!p) throw new Error("Pick a product.");
+    await assertRoom(t.id, 1);
+    const [k] = await issueKey(p, { name: str(fd, "name", 200), email, source: "manual" });
+    await refreshStanding(t.id);
+    if (!fd.get("send")) return `Issued ${k.key} for ${email}.`;
+    // The key exists either way; say so instead of reporting a bare error that invites a duplicate.
+    const sent = await emailKey(k, t).catch((e: Error) => e.message);
+    if (sent === true) return `Issued ${k.key} and emailed it to ${email}.`;
+    return `Error: issued ${k.key} for ${email}, but the email wasn't sent (${sent || "SMTP_URL isn't configured"}).`;
+  });
+}
+
+export async function updateKey(fd: FormData) {
+  const t = await requireTenant();
+  const id = Number(str(fd, "id"));
+  await act(`/dashboard/keys/${id}`, async () => {
+    await q("update license_keys set disabled = $3, activation_limit = $4, updated_at = now() where tenant_id = $1 and id = $2", [
+      t.id,
+      id,
+      fd.get("disabled") === "on",
+      intOrNull(str(fd, "activation_limit")),
+    ]);
+  });
+}
+
+export async function removeActivation(fd: FormData) {
+  const t = await requireTenant();
+  const id = Number(str(fd, "key_id"));
+  await act(`/dashboard/keys/${id}`, async () => {
+    await q(
+      `delete from instances i using license_keys k
+       where i.license_key_id = k.id and k.tenant_id = $1 and k.id = $2 and i.id = $3::uuid`,
+      [t.id, id, str(fd, "instance")],
+    );
+    return "Activation removed.";
+  });
+}
+
+export async function startCheckout(fd: FormData) {
+  const t = await requireTenant();
+  const plan = str(fd, "plan");
+  if (!isPlan(plan)) redirect("/dashboard");
+  let url: string;
+  try {
+    url = await checkoutUrl(t, plan, appUrl());
+  } catch (e) {
+    redirect(`/dashboard?msg=${encodeURIComponent(`Error: ${(e as Error).message}`)}`);
+  }
+  redirect(url);
+}
+
+export async function openBillingPortal() {
+  const t = await requireTenant();
+  if (!t.stripe_customer_id) redirect("/dashboard");
+  redirect(await portalUrl(t.stripe_customer_id, appUrl()));
+}
+
+export async function signOut() {
+  await endSession();
+  redirect("/login");
+}

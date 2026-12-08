@@ -1,0 +1,38 @@
+---
+title: Configuration reference
+description: Every environment variable LemonKeys reads, for self-hosted instances and the hosted edition.
+---
+
+LemonKeys is configured with environment variables. Setting `SUPABASE_URL` switches an instance to the multi-seller hosted
+edition; without it, the instance is self-hosted with one owner.
+
+## Self-hosted
+
+| Variable            | Required | Description                                                                                                    |
+| ------------------- | -------- | -------------------------------------------------------------------------------------------------------------- |
+| `APP_URL`           | Yes      | Public https URL, e.g. `https://licenses.example.com`. Webhooks are only registered for https URLs.            |
+| `OWNER_PASSWORD`    | Yes      | Your login, at least 12 characters. Changing it signs out every session.                                       |
+| `ENCRYPTION_KEY`    | Yes      | Encrypts stored Lemon Squeezy and Stripe API keys and signs your session: `openssl rand -base64 32`. Never change it after setup. |
+| `DATABASE_URL`      | Yes*     | Postgres 15+ connection string. Set for you by Docker Compose and Heroku Postgres.                              |
+| `POSTGRES_PASSWORD` | Compose  | Password of the bundled Postgres. Hex only, since it becomes part of a URL: `openssl rand -hex 24`.            |
+| `SMTP_URL`          | No       | SMTP server for key emails, e.g. `smtps://resend:re_…@smtp.resend.com:465`.                                    |
+| `MAIL_FROM`         | No       | Sender address, e.g. `Example App <keys@example.com>`.                                                         |
+| `PORT`              | No       | Docker Compose: host port of the app (default `3000`).                                                         |
+| `LEMONKEYS_IMAGE`   | No       | Docker Compose: pin a version, e.g. `ghcr.io/leanbytes/lemonkeys:1.0` (default `latest`).                        |
+| `PGSSLMODE`         | Heroku   | `no-verify`, because Heroku Postgres requires SSL. Set by the Heroku button.                                    |
+
+\* Docker Compose builds `DATABASE_URL` from `POSTGRES_PASSWORD`.
+
+## Hosted edition
+
+The hosted service at lemonkeys.io runs the same code on Vercel with Supabase. On top of `APP_URL`, `DATABASE_URL` (the Supabase
+transaction pooler URL), `ENCRYPTION_KEY`, `SMTP_URL` and `MAIL_FROM`, it sets:
+
+| Variable                   | Description                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| `SUPABASE_URL`             | Supabase project URL. Enables Supabase Auth with any number of sellers.      |
+| `SUPABASE_PUBLISHABLE_KEY` | The project's publishable key.                                               |
+| `STRIPE_SECRET_KEY`        | Enables plans and key limits, billed through Stripe Managed Payments.        |
+| `STRIPE_WEBHOOK_SECRET`    | Signing secret of the `/api/webhooks/billing` endpoint.                      |
+
+See [development](/docs/development#deploying-the-hosted-edition) for the full setup.

@@ -1,0 +1,40 @@
+---
+title: Upgrades, backups and security
+description: Keep a self-hosted LemonKeys instance up to date, back up the database and the encryption key, and lock it down.
+---
+
+## Upgrading
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+New database migrations run when the app starts. To upgrade on your own schedule, pin a version in `.env`, for example
+`LEMONKEYS_IMAGE=ghcr.io/leanbytes/lemonkeys:1.0`, and change it when you are ready.
+
+On Heroku, connect the app to your fork of the repository under **Deploy → GitHub** and deploy the main branch.
+
+## Backups
+
+Back up two things: the database and `ENCRYPTION_KEY`. License keys and activations live in the database. Without the key, the
+stored Lemon Squeezy and Stripe API keys can't be decrypted and have to be entered again.
+
+```sh
+# Docker Compose
+docker compose exec -T db pg_dump -U postgres postgres > lemonkeys-$(date +%F).sql
+
+# Heroku
+heroku pg:backups:capture --app your-app
+```
+
+Restore a Compose backup into a fresh instance with
+`docker compose exec -T db psql -U postgres postgres < lemonkeys-2026-11-27.sql`.
+
+## Security checklist
+
+- Use a long, unique `OWNER_PASSWORD`: it is the only login, and there is no sign-up page anyone could use.
+- Serve the app over https only, and keep Postgres off the public internet. The Compose file never publishes it.
+- Use a long random `POSTGRES_PASSWORD`; Compose refuses to start without one.
+- Keep the secrets in `.env` or your host's config vars, never in git.
+- Back up the database and `ENCRYPTION_KEY`, and test a restore once.
+- Update regularly; each release migrates its own database changes.

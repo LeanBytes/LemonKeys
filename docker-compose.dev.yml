@@ -1,0 +1,47 @@
+# Local development: builds LemonKeys from source, with Supabase Postgres (same as hosted) and Mailpit.
+#   docker compose -f docker-compose.dev.yml up --build   -> app http://localhost:3000, mail UI http://localhost:8025
+#   docker compose -f docker-compose.dev.yml up db mail   -> then run the app with `npm run dev`
+# Self-hosters use docker-compose.yml (published image, plain Postgres).
+name: lemonkeys-dev # own project: never shares containers or volumes with docker-compose.yml
+services:
+  db:
+    image: supabase/postgres:17.12.0.005
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports: ["127.0.0.1:54339:5432"] # localhost only; 54322 stays free for `supabase start`
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      interval: 2s
+      retries: 30
+
+  mail:
+    image: axllent/mailpit:v1
+    ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
+
+  app:
+    build: .
+    ports: ["3000:3000"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/postgres
+      SMTP_URL: ${SMTP_URL:-smtp://mail:1025}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:?set OWNER_PASSWORD in .env (at least 12 characters)}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env (openssl rand -base64 32)}
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Forwards LemonKeys' own billing webhooks to the app: docker compose --profile stripe up
+  stripe:
+    image: stripe/stripe-cli:latest
+    profiles: [stripe]
+    command: listen --forward-to app:3000/api/webhooks/billing
+    environment:
+      STRIPE_API_KEY: ${STRIPE_SECRET_KEY:-}
+    depends_on: [app]
+
+volumes:
+  db:

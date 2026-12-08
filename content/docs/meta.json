@@ -1,0 +1,20 @@
+{
+  "title": "LemonKeys docs",
+  "pages": [
+    "index",
+    "---Get started---",
+    "hosted",
+    "ai-assistant",
+    "self-hosting",
+    "---Guides---",
+    "lemon-squeezy-import",
+    "stripe-key-issuing",
+    "key-emails",
+    "---Reference---",
+    "license-api",
+    "webhooks",
+    "configuration",
+    "---Contribute---",
+    "development"
+  ]
+}

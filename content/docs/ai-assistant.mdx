@@ -1,0 +1,40 @@
+---
+title: Migrate with your AI assistant
+description: Let Claude Code, Cursor or Codex update your app for LemonKeys with one prompt. It needs no secrets, because the License API needs none.
+---
+
+The migration has two halves. The dashboard does the part that involves identity, money and secrets; your coding assistant does
+the part that involves your code.
+
+| Step                         | Where                     | Why there                                                     |
+| ---------------------------- | ------------------------- | ------------------------------------------------------------- |
+| Sign in, pick a plan         | Browser                   | Your identity and your payment                                |
+| Import from Lemon Squeezy    | Browser                   | The Lemon Squeezy API key goes to LemonKeys only, never to an AI |
+| Update your app              | Your coding assistant     | It's a code change, and the License API needs no key          |
+
+## The prompt
+
+In the dashboard, **Update your app → My agent does it** has this prompt with a copy button. Paste it into Claude Code, Cursor,
+Codex or any coding assistant that works in your app's repository:
+
+<AgentPrompt />
+
+When self-hosting, the dashboard fills in your own domain instead of `api.lemonkeys.io`.
+
+## What the assistant does
+
+1. Finds your License API calls, including base-URL constants and config.
+2. Switches only the host. Paths, parameters and response handling stay as they are, because the API is identical.
+3. Lists other Lemon Squeezy calls (checkout, webhooks) without touching them.
+4. Checks the new host with a made-up license key, which must come back as `license_key not found.` That proves the host
+   answers like Lemon Squeezy without using a real key.
+5. Runs your tests and shows you the diff.
+
+Review the diff and ship the update. The **Update your app** step in the dashboard ticks itself off when the first license check
+from your app reaches LemonKeys.
+
+## Why the prompt contains no secrets
+
+Your app sends the customer's license key to the License API; there is no LemonKeys or Lemon Squeezy key involved. So the
+assistant never needs one, and nothing sensitive ends up in its chat history. The Lemon Squeezy API key you need for the import
+is pasted into the LemonKeys dashboard only.
