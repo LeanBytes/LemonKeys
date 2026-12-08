@@ -1,0 +1,451 @@
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { CopyButton } from "@/components/copy-button";
+import { day, Flash, one } from "@/components/ui";
+import { hosted, requireTenant } from "@/lib/auth";
+import { billingEnabled, capOf, isPlan, PLANS } from "@/lib/billing";
+import { q } from "@/lib/db";
+import { DEFAULT_BODY, DEFAULT_SUBJECT, EMAIL_PLACEHOLDERS, tenantStripe, type Product } from "@/lib/issuing";
+import { appPrompt } from "@/lib/prompts";
+import {
+  connectStripeAccount,
+  disconnectLemonSqueezy,
+  disconnectStripe,
+  importLemonSqueezy,
+  issueManualKey,
+  openBillingPortal,
+  saveEmailSettings,
+  saveProduct,
+  sendTestEmail,
+  startCheckout,
+} from "./actions";
+
+export const metadata = { title: "Dashboard", robots: { index: false } };
+export const maxDuration = 800; // a large Lemon Squeezy import takes minutes
+
+const keysLabel = (n: number) => (n === Infinity ? "unlimited keys" : `${n.toLocaleString("en")} keys`);
+
+// API keys go into plain text fields: browsers fill a saved login into every password field.
+const secret = {
+  type: "text",
+  required: true,
+  autoComplete: "off",
+  spellCheck: false,
+  "data-1p-ignore": true,
+  "data-lpignore": "true",
+  className: "input font-mono",
+} as const;
+
+// Stripe's "create restricted key" page with the name and both permissions already filled in.
+const STRIPE_KEY_URL =
+  "https://dashboard.stripe.com/apikeys/create?name=LemonKeys&permissions[0]=rak_checkout_session_read&permissions[1]=rak_webhook_write";
+
+type Step = { title: string; done: boolean; body: ReactNode };
+
+function Checklist({ title, steps }: { title: string; steps: Step[] }) {
+  return (
+    <section className="card">
+      <h2 className="font-semibold">{title}</h2>
+      <ol className="mt-5 space-y-7">
+        {steps.map((step, i) => (
+          <li key={step.title} className="flex gap-4">
+            <span
+              aria-hidden
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
+                step.done ? "bg-lemon-300 text-zinc-900" : "border border-zinc-300 text-zinc-500"
+              }`}
+            >
+              {step.done ? "✓" : i + 1}
+            </span>
+            <div className="min-w-0 flex-1">
+              <h3 className="font-semibold">
+                {step.title}
+                {step.done && <span className="sr-only"> (done)</span>}
+              </h3>
+              <div className="mt-2">{step.body}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+// A dropdown of the seller's Stripe products, or a plain ID field when Stripe can't list them.
+function StripeProductField({ options, value, label }: { options: { id: string; name: string }[] | null; value: string | null; label: string }) {
+  if (!options) {
+    return <input name="stripe_ref" aria-label={label} defaultValue={value ?? ""} placeholder="prod_… or price_…" className="input" />;
+  }
+  return (
+    <select name="stripe_ref" aria-label={label} defaultValue={value ?? ""} className="input">
+      <option value="">Not sold on Stripe</option>
+      {options.map((o) => (
+        <option key={o.id} value={o.id}>
+          {o.name}
+        </option>
+      ))}
+      {value && !options.some((o) => o.id === value) && <option value={value}>{value}</option>}
+    </select>
+  );
+}
+
+export default async function Dashboard({ searchParams }: PageProps<"/dashboard">) {
+  const t = await requireTenant();
+  const msg = one((await searchParams).msg);
+  const appUrl = process.env.APP_URL ?? "http://localhost:3000";
+  const [c] = await q(
+    `select count(*)::int keys, count(*) filter (where source = 'lemonsqueezy')::int imported,
+       (select count(*)::int from instances i join license_keys k on k.id = i.license_key_id where k.tenant_id = $1) activations
+     from license_keys where tenant_id = $1`,
+    [t.id],
+  );
+  const products = await q<Product>("select * from products where tenant_id = $1 order by product_name, variant_name", [t.id]);
+  // ponytail: first 100 active Stripe products; paginate if a store sells more
+  const stripeProducts =
+    (await tenantStripe(t)
+      ?.products.list({ active: true, limit: 100 }, { timeout: 4000, maxNetworkRetries: 0 })
+      .then((r) => r.data.map(({ id, name }) => ({ id, name })))
+      .catch(() => null)) ?? null;
+  const cap = capOf(t);
+  const paused = t.grace_ends_at && t.grace_ends_at < new Date();
+  const apiBase = hosted ? "https://api.lemonkeys.io" : appUrl;
+  const prompt = appPrompt(apiBase);
+
+  const planStep: Step = {
+    title: "Pick a plan",
+    done: cap > 0,
+    body:
+      cap === 0 ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {Object.entries(PLANS).map(([id, p]) => (
+              <form key={id} action={startCheckout}>
+                <input type="hidden" name="plan" value={id} />
+                <button className="btn-light h-auto w-full flex-col py-4 whitespace-normal">
+                  <span>
+                    {p.name}: €{p.eur}/month
+                  </span>
+                  <span className="font-normal text-zinc-500">up to {keysLabel(p.keys)}</span>
+                </button>
+              </form>
+            ))}
+          </div>
+          <p className="muted mt-2">Monthly, cancel any time. Prices exclude VAT.</p>
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className="text-sm">
+            {isPlan(t.plan) ? PLANS[t.plan].name : t.plan}: {c.keys.toLocaleString("en")} of {keysLabel(cap)} used
+          </p>
+          <form action={openBillingPortal}>
+            <button className="btn-light">Change plan or billing</button>
+          </form>
+        </div>
+      ),
+  };
+
+  const importStep: Step = {
+    title: "Import from Lemon Squeezy",
+    done: c.imported > 0 || t.ls_synced_at !== null,
+    body:
+      billingEnabled && cap === 0 ? (
+        <p className="muted">Pick a plan first.</p>
+      ) : t.ls_api_key ? (
+        <>
+          <p className="muted mb-3">
+            Syncing: {c.imported.toLocaleString("en")} keys imported, last sync {day(t.ls_synced_at)}.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <form action={importLemonSqueezy}>
+              <button className="btn">Sync now</button>
+            </form>
+            <form action={disconnectLemonSqueezy}>
+              <button className="btn-light">Disconnect</button>
+            </form>
+          </div>
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer text-zinc-600">Webhook details for manual setup</summary>
+            <p className="mt-2">
+              URL: <code className="break-all">{`${appUrl}/api/webhooks/lemonsqueezy/${t.id}`}</code>
+            </p>
+            <p>
+              Signing secret: <code>{t.ls_webhook_secret}</code>
+            </p>
+            <p>Events: license_key_created, license_key_updated</p>
+          </details>
+        </>
+      ) : (
+        <form action={importLemonSqueezy} className="space-y-3">
+          {t.ls_synced_at && (
+            <p className="muted">
+              Imported {c.imported.toLocaleString("en")} keys on {day(t.ls_synced_at)}. Paste a key to import again.
+            </p>
+          )}
+          <div>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+              <label className="label" htmlFor="ls-key">
+                Lemon Squeezy API key (live mode)
+              </label>
+              <a href="https://app.lemonsqueezy.com/settings/api" target="_blank" rel="noreferrer" className="link text-sm">
+                Create one in Lemon Squeezy ↗
+              </a>
+            </div>
+            <input id="ls-key" name="api_key" {...secret} />
+          </div>
+          <label className="flex items-start gap-2 text-sm text-zinc-700">
+            <input type="checkbox" name="keep_sync" defaultChecked className="mt-1" />
+            <span>Keep syncing new keys until Lemon Squeezy shuts down. The key is stored encrypted and deleted after April 30, 2027.</span>
+          </label>
+          <button className="btn">Import keys</button>
+        </form>
+      ),
+  };
+
+  const howTo = (
+    <Tabs items={["I do it", "My agent does it"]} className="my-0">
+      <Tab className="bg-white">
+        <ol className="list-decimal space-y-3 pl-5 text-sm">
+          <li>
+            Search your code for <code className="break-all">api.lemonsqueezy.com/v1/licenses</code>.
+          </li>
+          <li>
+            Replace the host:
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-zinc-950 p-3 text-xs leading-5 text-zinc-100">
+              <span className="text-red-300">- https://api.lemonsqueezy.com</span>
+              {"\n"}
+              <span className="text-green-300">+ {apiBase}</span>
+            </pre>
+          </li>
+          <li>Ship the update before March 31, 2027.</li>
+        </ol>
+      </Tab>
+      <Tab className="bg-white">
+        <ol className="list-decimal space-y-3 pl-5 text-sm">
+          <li>
+            <CopyButton text={prompt} />
+          </li>
+          <li>Paste it into Claude Code, Cursor or Codex in your app&apos;s repository.</li>
+          <li>Check the diff and ship the update before March 31, 2027.</li>
+        </ol>
+        <details className="mt-4 text-sm">
+          <summary className="cursor-pointer text-zinc-600">Show the prompt</summary>
+          <pre className="mt-2 overflow-x-auto rounded-lg bg-zinc-950 p-4 text-xs leading-5 whitespace-pre-wrap text-zinc-100">{prompt}</pre>
+        </details>
+      </Tab>
+    </Tabs>
+  );
+
+  const appStep: Step = {
+    title: "Update your app",
+    done: t.api_seen_at !== null,
+    body: t.api_seen_at ? (
+      <>
+        <p className="muted">First license check arrived on {day(t.api_seen_at)}.</p>
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer text-zinc-600">How to update an app</summary>
+          <div className="mt-3">{howTo}</div>
+        </details>
+      </>
+    ) : (
+      <>
+        {howTo}
+        <p className="muted mt-3">Waiting for the first license check from your app.</p>
+      </>
+    ),
+  };
+
+  const connectStep: Step = {
+    title: "Connect Stripe",
+    done: !!t.stripe_api_key,
+    body: t.stripe_api_key ? (
+      <>
+        <div className="flex flex-wrap items-center gap-4">
+          <p className="text-sm">Connected. Every paid checkout gets a key by email.</p>
+          <form action={disconnectStripe}>
+            <button className="btn-light">Disconnect</button>
+          </form>
+        </div>
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer text-zinc-600">Show the key right after checkout</summary>
+          <p className="mt-2">Use this as the success URL of your Checkout or Payment Link:</p>
+          <code className="break-all">{`${appUrl}/claim/${t.id}?session_id={CHECKOUT_SESSION_ID}`}</code>
+        </details>
+      </>
+    ) : (
+      <form action={connectStripeAccount} className="space-y-3">
+        <div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <label className="label" htmlFor="stripe-key">
+              Stripe restricted key
+            </label>
+            <a href={STRIPE_KEY_URL} target="_blank" rel="noreferrer" className="link text-sm">
+              Create one in Stripe ↗
+            </a>
+          </div>
+          <input id="stripe-key" name="api_key" {...secret} placeholder="rk_live_…" />
+          <p className="muted mt-1">Permissions: Checkout Sessions read, Webhook Endpoints write.</p>
+        </div>
+        {!appUrl.startsWith("https://") && (
+          <div>
+            <label className="label" htmlFor="stripe-whsec">
+              Webhook signing secret
+            </label>
+            <p className="muted mb-2">Stripe can&apos;t reach this instance. Run this and paste the secret it prints:</p>
+            <pre className="mb-2 overflow-x-auto rounded-lg bg-zinc-950 p-3 text-xs leading-5 text-zinc-100">
+              {`stripe listen --forward-to ${appUrl}/api/webhooks/stripe/${t.id}`}
+            </pre>
+            <input id="stripe-whsec" name="webhook_secret" {...secret} placeholder="whsec_…" />
+          </div>
+        )}
+        <button className="btn">Connect Stripe</button>
+      </form>
+    ),
+  };
+
+  const cols = "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem_7rem_5rem]";
+  const linkStep: Step = {
+    title: "Link your products",
+    done: products.some((p) => p.stripe_ref),
+    body: (
+      <div className="space-y-2">
+        {products.length > 0 && (
+          <div className={`hidden gap-3 text-xs text-zinc-500 sm:grid ${cols}`}>
+            <span>Product</span>
+            <span>Sold on Stripe as</span>
+            <span>Activations</span>
+            <span>Valid for (days)</span>
+          </div>
+        )}
+        {products.map((p) => {
+          const name = `${p.product_name} · ${p.variant_name}`;
+          return (
+            <form key={p.id} action={saveProduct} className={`grid items-center gap-3 ${cols}`}>
+              <input type="hidden" name="id" value={p.id} />
+              <span className="text-sm font-medium">{name}</span>
+              <StripeProductField options={stripeProducts} value={p.stripe_ref} label={`Stripe product for ${name}`} />
+              <input
+                name="activation_limit"
+                type="number"
+                min="1"
+                aria-label={`Activations for ${name}`}
+                defaultValue={p.activation_limit ?? ""}
+                placeholder="Unlimited"
+                className="input"
+              />
+              <input
+                name="expires_after_days"
+                type="number"
+                min="1"
+                aria-label={`Days ${name} is valid for`}
+                defaultValue={p.expires_after_days ?? ""}
+                placeholder="Forever"
+                className="input"
+              />
+              <button className="btn-light">Save</button>
+            </form>
+          );
+        })}
+        <details className="rounded-lg border border-dashed border-zinc-300 p-3">
+          <summary className="cursor-pointer text-sm font-medium">Add a product</summary>
+          <form action={saveProduct} className="mt-3 grid items-end gap-3 sm:grid-cols-3">
+            <input name="product_name" aria-label="Product name" required placeholder="Product name" className="input" />
+            <input name="variant_name" aria-label="Variant name" placeholder="Variant (Default)" className="input" />
+            <StripeProductField options={stripeProducts} value={null} label="Stripe product" />
+            <input name="activation_limit" aria-label="Activations" type="number" min="1" placeholder="Activations: unlimited" className="input" />
+            <input name="expires_after_days" aria-label="Valid for days" type="number" min="1" placeholder="Valid for days: forever" className="input" />
+            <button className="btn">Add product</button>
+          </form>
+        </details>
+      </div>
+    ),
+  };
+
+  return (
+    <div className="space-y-8">
+      <Flash msg={msg} />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">Overview</h1>
+          <p className="muted">{t.email || "Self-hosted owner"}</p>
+        </div>
+        <Link href="/dashboard/keys" className="text-sm">
+          <strong className="text-2xl">{c.keys.toLocaleString("en")}</strong> keys ·{" "}
+          <strong className="text-2xl">{c.activations.toLocaleString("en")}</strong> activations →
+        </Link>
+      </div>
+
+      {!process.env.APP_URL && (
+        <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Set APP_URL to this instance&apos;s public https URL and restart. Until then, webhooks can&apos;t be registered and email
+          links point to localhost.
+        </p>
+      )}
+
+      {billingEnabled && t.grace_ends_at && c.keys > 0 && (
+        <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+          {paused
+            ? "License checks are paused: your plan is inactive or over its limit. Pick or upgrade a plan to resume them."
+            : `Your plan is inactive or over its limit. License checks stop on ${day(t.grace_ends_at)}.`}
+        </p>
+      )}
+
+      <Checklist title="Get started" steps={[...(billingEnabled ? [planStep] : []), importStep, appStep]} />
+      <Checklist title="Sell new keys with Stripe" steps={[connectStep, linkStep]} />
+
+      {products.length > 0 && (
+        <section className="card">
+          <h2 className="mb-1 font-semibold">Issue a key by hand</h2>
+          <p className="muted mb-4">For support cases, giveaways or press.</p>
+          <form action={issueManualKey} className="grid items-end gap-3 sm:grid-cols-[2fr_2fr_2fr_auto]">
+            <select name="product" aria-label="Product" className="input" required>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.product_name} · {p.variant_name}
+                </option>
+              ))}
+            </select>
+            <input name="email" aria-label="Buyer email" type="email" required placeholder="Buyer email" className="input" />
+            <input name="name" aria-label="Buyer name" placeholder="Buyer name" className="input" />
+            <button className="btn">Issue</button>
+            <label className="flex items-center gap-2 text-sm sm:col-span-4">
+              <input type="checkbox" name="send" /> Email the key to the buyer
+            </label>
+          </form>
+        </section>
+      )}
+
+      <section className="card">
+        <h2 className="mb-1 font-semibold">Key email</h2>
+        <p className="muted mb-4">Sent with every new key.</p>
+        <form action={saveEmailSettings} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs text-zinc-500">
+              Sender name
+              <input name="store_name" defaultValue={t.store_name ?? ""} placeholder="Your company or app" className="input" />
+            </label>
+            <label className="text-xs text-zinc-500">
+              Reply-to email
+              <input name="support_email" type="email" defaultValue={t.support_email ?? ""} placeholder="support@example.com" className="input" />
+            </label>
+          </div>
+          <label className="block text-xs text-zinc-500">
+            Subject
+            <input name="email_subject" defaultValue={t.email_subject ?? DEFAULT_SUBJECT} className="input" />
+          </label>
+          <label className="block text-xs text-zinc-500">
+            Message (plain text)
+            <textarea name="email_body" rows={12} defaultValue={t.email_body ?? DEFAULT_BODY} className="input font-mono" />
+          </label>
+          <p className="text-xs text-zinc-500">Placeholders: {EMAIL_PLACEHOLDERS.map((p) => `{{${p}}}`).join(" ")}</p>
+          <div className="flex flex-wrap gap-3">
+            <button className="btn-light">Save</button>
+            <button formAction={sendTestEmail} className="btn-light">
+              Save and send me a test
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}

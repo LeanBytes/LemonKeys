@@ -1,0 +1,78 @@
+---
+title: How to self-host LemonKeys with Docker Compose
+description: Install LemonKeys from its published Docker image with Postgres 17 in two downloads and one command, then put it behind https.
+---
+
+<JsonLd
+  data={{
+    "@context": "https://schema.org",
+    "@type": "HowTo",
+    name: "Self-host LemonKeys with Docker Compose",
+    tool: [{ "@type": "HowToTool", name: "Docker with Compose 2.24 or newer" }],
+    step: [
+      { "@type": "HowToStep", position: 1, name: "Download docker-compose.yml and .env.example" },
+      { "@type": "HowToStep", position: 2, name: "Set APP_URL, POSTGRES_PASSWORD, OWNER_PASSWORD and ENCRYPTION_KEY in .env" },
+      { "@type": "HowToStep", position: 3, name: "Run docker compose up -d" },
+      { "@type": "HowToStep", position: 4, name: "Put the app behind an https reverse proxy" },
+    ],
+  }}
+/>
+
+## Install
+
+There is nothing to build or clone. Download the Compose file and the environment template:
+
+```sh
+mkdir lemonkeys && cd lemonkeys
+curl -fsSLO https://raw.githubusercontent.com/LeanBytes/lemonkeys/main/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/LeanBytes/lemonkeys/main/.env.example -o .env
+```
+
+Fill in `.env`:
+
+```sh title=".env"
+APP_URL=https://licenses.example.com
+POSTGRES_PASSWORD=   # openssl rand -hex 24 (hex only: it becomes part of a URL)
+OWNER_PASSWORD=      # your login, at least 12 characters
+ENCRYPTION_KEY=      # openssl rand -base64 32, never change it later
+```
+
+Start it:
+
+```sh
+docker compose up -d
+```
+
+Compose pulls the published image and Postgres 17 and starts the app on port 3000. Database migrations run every time the app
+starts. Postgres is not reachable from outside the Compose network. Open the app, sign in with `OWNER_PASSWORD` and
+[import from Lemon Squeezy](/docs/lemon-squeezy-import).
+
+The image is built for amd64 and arm64 on every release. To change the host port, set `PORT` in `.env`; to pin a version, set
+`LEMONKEYS_IMAGE=ghcr.io/leanbytes/lemonkeys:1.0`.
+
+## Put it behind https
+
+Lemon Squeezy and Stripe only deliver webhooks to https URLs, and your app should call the License API over https. Any reverse
+proxy works. With [Caddy](https://caddyserver.com), which fetches the TLS certificate itself, this is the whole configuration:
+
+```txt title="Caddyfile"
+licenses.example.com {
+  reverse_proxy localhost:3000
+}
+```
+
+Use a domain you own for the License API: you can then move LemonKeys to another server later without shipping another app
+update.
+
+## Without Docker
+
+LemonKeys is a Next.js app. With Node.js 22 or newer and a Postgres database, set the [environment variables](/docs/configuration)
+and run:
+
+```sh
+git clone https://github.com/LeanBytes/lemonkeys.git && cd lemonkeys
+npm ci
+npm run build
+npm run migrate
+npm start
+```

@@ -1,0 +1,51 @@
+{
+  "name": "LemonKeys",
+  "description": "Lemon Squeezy-compatible license key server: import keys and activations, same License API, keys from Stripe.",
+  "repository": "https://github.com/LeanBytes/lemonkeys",
+  "keywords": [
+    "license-keys",
+    "lemon-squeezy",
+    "stripe",
+    "nextjs",
+    "postgres"
+  ],
+  "stack": "container",
+  "success_url": "/login",
+  "env": {
+    "OWNER_PASSWORD": {
+      "description": "The password you'll sign in with, at least 12 characters. Each instance has one owner.",
+      "required": true
+    },
+    "ENCRYPTION_KEY": {
+      "description": "Encrypts the API keys you store and signs your session. Generated for you; never change it later.",
+      "generator": "secret"
+    },
+    "APP_URL": {
+      "description": "Public https URL of this app, e.g. https://keys.example.com. Webhooks and email links use it. You can set it after the first deploy under Settings > Config Vars.",
+      "required": false
+    },
+    "SMTP_URL": {
+      "description": "Optional SMTP server for key and password-reset emails, e.g. smtps://resend:re_YOUR_KEY@smtp.resend.com:465",
+      "required": false
+    },
+    "MAIL_FROM": {
+      "description": "Optional sender, e.g. Keys <keys@example.com>",
+      "required": false
+    },
+    "PGSSLMODE": {
+      "description": "Heroku Postgres requires SSL connections.",
+      "value": "no-verify"
+    }
+  },
+  "addons": [
+    {
+      "plan": "heroku-postgresql:essential-0"
+    }
+  ],
+  "formation": {
+    "web": {
+      "quantity": 1,
+      "size": "basic"
+    }
+  }
+}

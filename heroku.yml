@@ -1,0 +1,4 @@
+# Heroku builds the same Dockerfile as docker compose; its CMD runs migrations and starts the server on $PORT.
+build:
+  docker:
+    web: Dockerfile

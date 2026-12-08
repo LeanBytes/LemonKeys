@@ -1,0 +1,111 @@
+@import "tailwindcss";
+/* Docs UI (Fumadocs). Its base styles sit in a layer, so the site styles below still win. */
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* Brand accent: a muted lemon-lime, easier on the eyes than pure yellow. Tune it here. */
+@theme {
+  --color-lemon-50: #f7f9ec;
+  --color-lemon-100: #eef3d3;
+  --color-lemon-200: #e0eab0;
+  --color-lemon-300: #cfdd8a;
+  --color-lemon-400: #b9cc63;
+  --color-lemon-500: #9fb444;
+}
+
+body {
+  @apply bg-white text-zinc-900;
+}
+
+@layer components {
+  /* All buttons share one size; only the colors differ. */
+  .btn,
+  .btn-light,
+  .btn-lemon,
+  .btn-heroku {
+    @apply inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold whitespace-nowrap;
+  }
+  /* Colors of Heroku's official button (herokucdn.com/deploy/button.svg). */
+  .btn-heroku {
+    @apply border-transparent bg-[#7056bf] text-white hover:bg-[#5f47a8];
+  }
+  .btn {
+    @apply border-transparent bg-zinc-900 text-white hover:bg-zinc-700;
+  }
+  .btn-light {
+    @apply border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-50;
+  }
+  .btn-lemon {
+    @apply border-transparent bg-lemon-300 text-zinc-900 hover:bg-lemon-200;
+  }
+  .input {
+    @apply w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium text-zinc-700;
+  }
+  .card {
+    @apply rounded-xl border border-zinc-200 bg-white p-6;
+  }
+  .muted {
+    @apply text-sm text-zinc-500;
+  }
+  .link {
+    @apply font-medium text-zinc-900 underline decoration-lemon-400 decoration-2 underline-offset-2 hover:decoration-zinc-900;
+  }
+
+  /* Long-form content (guides, docs) */
+  .copy {
+    @apply leading-7 text-zinc-700;
+  }
+  .copy h2 {
+    @apply mt-12 mb-4 scroll-mt-20 text-2xl font-bold tracking-tight text-zinc-900;
+  }
+  .copy h3 {
+    @apply mt-8 mb-3 scroll-mt-20 text-lg font-semibold text-zinc-900;
+  }
+  .copy p {
+    @apply my-4;
+  }
+  .copy ul {
+    @apply my-4 list-disc pl-6;
+  }
+  .copy ol {
+    @apply my-4 list-decimal pl-6;
+  }
+  .copy li {
+    @apply my-1.5;
+  }
+  .copy a:not([class*="btn"]) {
+    @apply font-medium text-zinc-900 underline decoration-lemon-400 decoration-2 underline-offset-2 hover:decoration-zinc-900;
+  }
+  .copy code {
+    @apply rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[0.85em] text-zinc-900;
+  }
+  .copy pre {
+    @apply my-6 overflow-x-auto rounded-xl bg-zinc-950 p-4 text-sm leading-6 text-zinc-100;
+  }
+  .copy pre code {
+    @apply bg-transparent p-0 text-inherit;
+  }
+  .copy table {
+    @apply my-6 w-full border-collapse text-sm;
+  }
+  .copy th {
+    @apply border-b border-zinc-300 py-2 pr-4 text-left font-semibold text-zinc-900;
+  }
+  .copy td {
+    @apply border-b border-zinc-200 py-2 pr-4 align-top;
+  }
+  .copy blockquote {
+    @apply my-6 border-l-4 border-lemon-300 pl-4 text-zinc-600;
+  }
+  .copy strong {
+    @apply font-semibold text-zinc-900;
+  }
+}
