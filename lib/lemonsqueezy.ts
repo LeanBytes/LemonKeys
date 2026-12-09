@@ -135,18 +135,21 @@ async function upsertProducts(tenantId: string) {
 async function registerWebhooks(tenantId: string, apiKey: string, secret: string, appUrl: string, testMode: boolean) {
   if (!appUrl.startsWith("https://")) return false; // Lemon Squeezy can't reach localhost
   const url = `${appUrl}/api/webhooks/lemonsqueezy/${tenantId}`;
+  const attributes = { url, events: ["license_key_created", "license_key_updated"], secret };
   for (const store of (await list(apiKey, "/v1/stores")).data) {
     const hooks = await list(apiKey, `/v1/webhooks?filter[store_id]=${store.id}`);
-    if (hooks.data.some((h) => h.attributes.url === url)) continue; // same URL means same tenant secret
-    await ls(apiKey, "/v1/webhooks", {
-      method: "POST",
-      body: JSON.stringify({
-        data: {
+    // An existing webhook gets the current secret too: a self-hosted reinstall keeps the URL but has a new secret.
+    const old = hooks.data.find((h) => h.attributes.url === url);
+    const data = old
+      ? { type: "webhooks", id: old.id, attributes }
+      : {
           type: "webhooks",
-          attributes: { url, events: ["license_key_created", "license_key_updated"], secret, test_mode: testMode },
+          attributes: { ...attributes, test_mode: testMode },
           relationships: { store: { data: { type: "stores", id: store.id } } },
-        },
-      }),
+        };
+    await ls(apiKey, old ? `/v1/webhooks/${old.id}` : "/v1/webhooks", {
+      method: old ? "PATCH" : "POST",
+      body: JSON.stringify({ data }),
     });
   }
   return true;

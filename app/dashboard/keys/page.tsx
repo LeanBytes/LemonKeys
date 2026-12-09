@@ -31,7 +31,8 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
   const t = await requireTenant();
   const sp = await searchParams;
   const search = one(sp.q).trim();
-  const page = Math.max(1, Number(one(sp.page)) || 1);
+  const n = Number(one(sp.page));
+  const page = Number.isSafeInteger(n) && n > 1 ? n : 1; // a hand-typed ?page=1.5 would break the query
   const like = search.replace(/[\\%_]/g, "\\$&");
   const rows = await q(
     `select k.*, (select count(*) from instances i where i.license_key_id = k.id)::int as usage
@@ -47,29 +48,21 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">License keys</h1>
-      <form>
-        <label className="relative block">
-          <span className="sr-only">Search keys</span>
-          <svg
-            aria-hidden
-            viewBox="0 0 20 20"
-            className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-zinc-400"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-          >
+      <form className="relative">
+        <input
+          name="q"
+          type="search"
+          aria-label="Search keys"
+          defaultValue={search}
+          placeholder="Search by key, name or email…"
+          className="h-12 w-full rounded-xl border border-zinc-200 bg-white pr-4 pl-12 text-sm placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
+        />
+        <button aria-label="Search" className="absolute top-1/2 left-3 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:text-zinc-900">
+          <svg aria-hidden viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
             <circle cx="9" cy="9" r="6" />
             <path d="m17 17-3.5-3.5" />
           </svg>
-          <input
-            name="q"
-            type="search"
-            defaultValue={search}
-            placeholder="Search by key, name or email…"
-            className="h-12 w-full rounded-xl border border-zinc-200 bg-white pr-4 pl-12 text-sm placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
-          />
-        </label>
+        </button>
       </form>
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-sm whitespace-nowrap">
@@ -136,6 +129,8 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
                 <td colSpan={6} className="px-4 py-10 text-center whitespace-normal text-zinc-500">
                   {search ? (
                     <>No keys match “{search}”.</>
+                  ) : page > 1 ? (
+                    "No more keys."
                   ) : (
                     <>
                       No keys yet. Import them from Lemon Squeezy on the{" "}
