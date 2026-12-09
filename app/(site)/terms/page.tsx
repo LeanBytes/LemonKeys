@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { hosted } from "@/lib/auth";
 import Link from "next/link";
 import { GRACE_DAYS } from "@/lib/billing";
 import { pageMeta, SOURCE_URL } from "@/lib/site";
@@ -6,6 +8,7 @@ import { Legal } from "../content";
 export const metadata = pageMeta("/terms", "Terms of service", "The terms for using the hosted LemonKeys service at lemonkeys.io.");
 
 export default function Terms() {
+  if (!hosted) notFound(); // LeanBytes' texts belong to lemonkeys.io, not to self-hosted instances
   return (
     <Legal title="Terms of service" effective="December 9, 2026">
       <h2>1. Who we are</h2>
@@ -75,8 +78,8 @@ export default function Terms() {
       </p>
       <p>
         <strong>Connected accounts.</strong> We store the Lemon Squeezy and Stripe API keys you give us encrypted, and use them only to
-        import and sync keys, read checkouts and register webhooks. You can disconnect them at any time. We delete the Lemon Squeezy
-        API key after April 30, 2027 at the latest.
+        import and sync keys, list your products, read checkouts and register webhooks. You can disconnect them at any time. We delete the Lemon Squeezy
+        API key after April 30, 2027.
       </p>
       <p>
         <strong>Leaving.</strong> Ask us and we send you a copy of your keys and activations. When your account is closed, we delete

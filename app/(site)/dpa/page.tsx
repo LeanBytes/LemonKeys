@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { hosted } from "@/lib/auth";
 import Link from "next/link";
 import { pageMeta } from "@/lib/site";
 import { Legal } from "../content";
@@ -9,6 +11,7 @@ export const metadata = pageMeta(
 );
 
 export default function Dpa() {
+  if (!hosted) notFound(); // LeanBytes' texts belong to lemonkeys.io, not to self-hosted instances
   return (
     <Legal title="Data processing agreement" effective="December 9, 2026">
       <p>
@@ -108,7 +111,7 @@ export default function Dpa() {
         <li>Only LeanBytes staff who need it can access production systems, through personal accounts with two-factor authentication.</li>
         <li>The database is backed up daily.</li>
         <li>
-          LemonKeys does not store the IP addresses of license checks. Lemon Squeezy API keys are deleted after April 30, 2027 at the latest.
+          LemonKeys does not store the IP addresses of license checks. Lemon Squeezy API keys are deleted after April 30, 2027.
         </li>
       </ul>
 
