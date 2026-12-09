@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { checkKey } from "./actions";
 
-const show = (v: unknown) => (v === undefined ? "–" : typeof v === "string" ? v : JSON.stringify(v));
+const show = (v: unknown) => (v === undefined ? "–" : JSON.stringify(v));
 
 // Paste a key: does an app get the same answer from LemonKeys as from Lemon Squeezy?
 export function CheckKey() {

@@ -208,19 +208,12 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
     done: t.key_checked_at !== null,
     body:
       c.imported === 0 ? (
-        <p className="muted">Import first.</p>
-      ) : t.key_checked_at ? (
-        <>
-          <p className="muted">Matched Lemon Squeezy on {day(t.key_checked_at)}.</p>
-          <details className="mt-3 text-sm">
-            <summary className="cursor-pointer text-zinc-600">Compare another key</summary>
-            <div className="mt-3">
-              <CheckKey />
-            </div>
-          </details>
-        </>
+        <p className="muted">{t.ls_synced_at ? "No Lemon Squeezy keys to compare." : "Import first."}</p>
       ) : (
-        <CheckKey />
+        <>
+          {t.key_checked_at && <p className="muted mb-3">Matched Lemon Squeezy on {day(t.key_checked_at)}.</p>}
+          <CheckKey />
+        </>
       ),
   };
 

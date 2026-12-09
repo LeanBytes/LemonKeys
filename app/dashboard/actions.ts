@@ -14,7 +14,7 @@ import {
   type IssuedKey,
   type Product,
 } from "@/lib/issuing";
-import { importFromLemonSqueezy } from "@/lib/lemonsqueezy";
+import { importFromLemonSqueezy, refreshInstances } from "@/lib/lemonsqueezy";
 import { compareWithLemonSqueezy } from "@/lib/license-api";
 import { decrypt } from "@/lib/secrets";
 
@@ -236,9 +236,14 @@ export type KeyCheck = ({ error: string } | { diffs: { field: string; a: unknown
 export async function checkKey(_prev: KeyCheck | null, fd: FormData): Promise<KeyCheck> {
   const t = await requireTenant();
   const key = str(fd, "license_key", 200);
-  const [mine] = await q("select 1 from license_keys where tenant_id = $1 and lower(key) = lower($2)", [t.id, key]);
-  if (!mine) return { key, error: "This key isn't in your LemonKeys. Import or sync again, then compare." };
+  const [mine] = await q<{ ls_id: number | null }>(
+    "select ls_id from license_keys where tenant_id = $1 and lower(key) = lower($2) and source = 'lemonsqueezy'",
+    [t.id, key],
+  );
+  if (!mine) return { key, error: "This key wasn't imported from Lemon Squeezy. Import or sync again, then compare." };
   try {
+    // Activations made on Lemon Squeezy since the last sync would otherwise show as a difference.
+    if (mine.ls_id && t.ls_api_key) await refreshInstances(t.id, decrypt(t.ls_api_key), mine.ls_id, 4000).catch(() => {});
     const diffs = await compareWithLemonSqueezy(key);
     if (!diffs.length) {
       await q("update tenants set key_checked_at = now() where id = $1", [t.id]);
