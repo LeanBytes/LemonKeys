@@ -3,7 +3,7 @@ title: Hosted quickstart
 description: Move your Lemon Squeezy license keys to hosted LemonKeys and point your app at api.lemonkeys.io, step by step.
 ---
 
-The dashboard walks you through the first three steps as a checklist.
+The dashboard's **Get started** checklist walks you through steps 2 to 5.
 
 ## 1. Sign in
 
@@ -25,7 +25,12 @@ Leave **Keep syncing** on to run both services side by side until the shutdown: 
 registers webhooks so keys sold on Lemon Squeezy arrive automatically. Turn it off to use the key for this import only.
 [What exactly gets imported](/docs/lemon-squeezy-import).
 
-## 4. Update your app
+## 4. Check a key
+
+Paste one of your imported keys under **Check a key**. LemonKeys sends Lemon Squeezy and itself the same validate request and
+shows, field by field, whether your app would get the same answer. A match ticks the step off.
+
+## 5. Update your app
 
 Choose **My agent does it** in the dashboard to copy a prompt for Claude Code, Cursor or Codex. It switches the host and
 checks the result, and it contains no secrets. [Migrate with your AI assistant](/docs/ai-assistant).
@@ -40,13 +45,13 @@ Or choose **I do it** and make the change by hand:
 Paths, parameters and responses stay the same, so this is the only code change. Ship it well before March 31, 2027: users update
 slowly, and installs that still call Lemon Squeezy afterwards can't validate. See the [License API reference](/docs/license-api).
 
-## 5. Sell new keys with Stripe
+## 6. Sell new keys with Stripe
 
 Once your store has moved to Stripe Managed Payments, connect your Stripe account and link each product to its Stripe product.
 Paid checkouts then get a key with the same product and variant IDs your app already checks.
 [Set up Stripe key issuing](/docs/stripe-key-issuing).
 
-## 6. Write the key email
+## 7. Write the key email
 
 Buyers receive their key by email. Set the sender name, reply-to address, subject and text under **Key email** in the
 dashboard. [Key emails](/docs/key-emails).

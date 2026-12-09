@@ -173,7 +173,7 @@ export async function compareWithLemonSqueezy(licenseKey: string) {
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);
   const body = theirs && theirs.status !== 429 && theirs.status < 500 ? await theirs.json().catch(() => null) : null;
-  if (!theirs || !body) throw new Error("Lemon Squeezy didn't answer. Try again in a minute.");
+  if (!theirs || typeof body?.valid !== "boolean") throw new Error("Lemon Squeezy didn't answer. Try again in a minute.");
   const ours = await handleLicenseRequest("validate", { license_key: licenseKey }, false);
   return diffAnswers({ "HTTP status": theirs.status, ...body }, { "HTTP status": ours.status, ...ours.body });
 }
