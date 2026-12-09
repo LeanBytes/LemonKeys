@@ -65,21 +65,23 @@ function keyRow(k: Res, item: Record<string, any> | undefined) {
     customer_id: a.customer_id ?? 0,
     customer_name: a.user_name ?? "",
     customer_email: a.user_email ?? "",
+    test_mode: a.test_mode === true,
   };
 }
 type KeyRow = ReturnType<typeof keyRow>;
 
 const KEY_COLS =
-  "ls_id bigint, key text, status text, disabled boolean, activation_limit int, expires_at timestamptz, created_at timestamptz, store_id bigint, order_id bigint, order_item_id bigint, product_id bigint, product_name text, variant_id bigint, variant_name text, customer_id bigint, customer_name text, customer_email text";
+  "ls_id bigint, key text, status text, disabled boolean, activation_limit int, expires_at timestamptz, created_at timestamptz, store_id bigint, order_id bigint, order_item_id bigint, product_id bigint, product_name text, variant_id bigint, variant_name text, customer_id bigint, customer_name text, customer_email text, test_mode boolean";
 
 async function upsertKeys(tenantId: string, rows: KeyRow[]) {
   for (let i = 0; i < rows.length; i += 500) {
     await q(
       `insert into license_keys (tenant_id, source, ls_id, key, status, disabled, activation_limit, expires_at, created_at,
-         store_id, order_id, order_item_id, product_id, product_name, variant_id, variant_name, customer_id, customer_name, customer_email)
+         store_id, order_id, order_item_id, product_id, product_name, variant_id, variant_name, customer_id, customer_name, customer_email,
+         test_mode)
        select $1, 'lemonsqueezy', x.* from jsonb_to_recordset($2::jsonb) as x(${KEY_COLS})
        on conflict (tenant_id, ls_id) do update set
-         key = excluded.key, status = excluded.status, disabled = excluded.disabled,
+         key = excluded.key, status = excluded.status, disabled = excluded.disabled, test_mode = excluded.test_mode,
          activation_limit = excluded.activation_limit, expires_at = excluded.expires_at,
          customer_name = excluded.customer_name, customer_email = excluded.customer_email,
          product_name = coalesce(nullif(excluded.product_name, ''), license_keys.product_name),
@@ -133,18 +135,21 @@ async function upsertProducts(tenantId: string) {
 async function registerWebhooks(tenantId: string, apiKey: string, secret: string, appUrl: string, testMode: boolean) {
   if (!appUrl.startsWith("https://")) return false; // Lemon Squeezy can't reach localhost
   const url = `${appUrl}/api/webhooks/lemonsqueezy/${tenantId}`;
+  const attributes = { url, events: ["license_key_created", "license_key_updated"], secret };
   for (const store of (await list(apiKey, "/v1/stores")).data) {
     const hooks = await list(apiKey, `/v1/webhooks?filter[store_id]=${store.id}`);
-    if (hooks.data.some((h) => h.attributes.url === url)) continue; // same URL means same tenant secret
-    await ls(apiKey, "/v1/webhooks", {
-      method: "POST",
-      body: JSON.stringify({
-        data: {
+    // An existing webhook gets the current secret too: a self-hosted reinstall keeps the URL but has a new secret.
+    const old = hooks.data.find((h) => h.attributes.url === url);
+    const data = old
+      ? { type: "webhooks", id: old.id, attributes }
+      : {
           type: "webhooks",
-          attributes: { url, events: ["license_key_created", "license_key_updated"], secret, test_mode: testMode },
+          attributes: { ...attributes, test_mode: testMode },
           relationships: { store: { data: { type: "stores", id: store.id } } },
-        },
-      }),
+        };
+    await ls(apiKey, old ? `/v1/webhooks/${old.id}` : "/v1/webhooks", {
+      method: old ? "PATCH" : "POST",
+      body: JSON.stringify({ data }),
     });
   }
   return true;

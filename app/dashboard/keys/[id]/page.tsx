@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Submit } from "@/components/submit";
 import { day, Flash, one } from "@/components/ui";
 import { requireTenant } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -11,8 +12,9 @@ export const metadata = { title: "License key", robots: { index: false } };
 export default async function KeyPage({ params, searchParams }: PageProps<"/dashboard/keys/[id]">) {
   const t = await requireTenant();
   const id = Number((await params).id);
+  if (!Number.isSafeInteger(id)) notFound(); // a hand-typed /keys/1.5 would break the query
   const msg = one((await searchParams).msg);
-  const [k] = await q("select * from license_keys where tenant_id = $1 and id = $2", [t.id, id || 0]);
+  const [k] = await q("select * from license_keys where tenant_id = $1 and id = $2", [t.id, id]);
   if (!k) notFound();
   const instances = await q("select * from instances where license_key_id = $1 order by created_at", [k.id]);
   const facts: [string, string][] = [
@@ -50,7 +52,7 @@ export default async function KeyPage({ params, searchParams }: PageProps<"/dash
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="disabled" defaultChecked={k.disabled} /> Disabled
         </label>
-        <button className="btn-light">Save</button>
+        <Submit className="btn-light">Save</Submit>
         {k.ls_id && <p className="muted w-full">While Lemon Squeezy is connected, a sync overwrites these with the Lemon Squeezy values.</p>}
       </form>
 
@@ -68,7 +70,9 @@ export default async function KeyPage({ params, searchParams }: PageProps<"/dash
                 </span>
                 <input type="hidden" name="key_id" value={k.id} />
                 <input type="hidden" name="instance" value={i.id} />
-                <button className="text-red-700 hover:underline">Deactivate</button>
+                <Submit className="inline-flex items-center gap-1.5 text-red-700 hover:underline disabled:opacity-60" busy="Deactivating…">
+                  Deactivate
+                </Submit>
               </form>
             </li>
           ))}
