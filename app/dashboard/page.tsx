@@ -20,6 +20,7 @@ import {
   sendTestEmail,
   startCheckout,
 } from "./actions";
+import { CheckKey } from "./check-key";
 
 export const metadata = { title: "Dashboard", robots: { index: false } };
 export const maxDuration = 800; // a large Lemon Squeezy import takes minutes
@@ -199,6 +200,20 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
           </label>
           <button className="btn">Import keys</button>
         </form>
+      ),
+  };
+
+  const checkStep: Step = {
+    title: "Check a key",
+    done: t.key_checked_at !== null,
+    body:
+      c.imported === 0 ? (
+        <p className="muted">{t.ls_synced_at ? "No Lemon Squeezy keys to compare." : "Import first."}</p>
+      ) : (
+        <>
+          {t.key_checked_at && <p className="muted mb-3">Matched Lemon Squeezy on {day(t.key_checked_at)}.</p>}
+          <CheckKey />
+        </>
       ),
   };
 
@@ -390,7 +405,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
         </p>
       )}
 
-      <Checklist title="Get started" steps={[...(billingEnabled ? [planStep] : []), importStep, appStep]} />
+      <Checklist title="Get started" steps={[...(billingEnabled ? [planStep] : []), importStep, checkStep, appStep]} />
       <Checklist title="Sell new keys with Stripe" steps={[connectStep, linkStep]} />
 
       {products.length > 0 && (

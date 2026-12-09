@@ -2,7 +2,8 @@
 import nodemailer from "nodemailer";
 
 const transport = process.env.SMTP_URL ? nodemailer.createTransport(process.env.SMTP_URL) : null;
-const from = process.env.MAIL_FROM ?? "LemonKeys <keys@lemonkeys.io>";
+// Default sender: keys@ the instance's own domain, so replies and bounces never go to somebody else.
+const from = process.env.MAIL_FROM ?? `LemonKeys <keys@${URL.parse(process.env.APP_URL ?? "")?.hostname || "localhost"}>`;
 
 type Mail = { to: string; subject: string; text: string; fromName?: string | null; replyTo?: string | null };
 

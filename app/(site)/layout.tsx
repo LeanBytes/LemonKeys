@@ -1,12 +1,19 @@
 import Link from "next/link";
 import { JsonLd, Logo } from "@/components/ui";
-import { SITE_URL, SOURCE_URL, SUMMARY } from "@/lib/site";
+import { hosted } from "@/lib/auth";
+import { MAINTENANCE, SITE_URL, SOURCE_URL, SUMMARY } from "@/lib/site";
 
 const NAV = [
   ["/migrate-from-lemon-squeezy", "Migration guide"],
   ["/docs", "Docs"],
   ["/pricing", "Pricing"],
   ["/docs/self-hosting", "Self-hosting"],
+];
+const LEGAL = [
+  ["/imprint", "Imprint"],
+  ["/privacy", "Privacy"],
+  ["/terms", "Terms"],
+  ["/dpa", "Data processing agreement"],
 ];
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
@@ -32,19 +39,23 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       <header className="sticky top-0 z-10 border-b border-zinc-100 bg-white/90 backdrop-blur">
         <nav className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-3 text-sm">
           <Logo />
-          <div className="hidden gap-6 md:flex">
-            {NAV.map(([href, label]) => (
-              <Link key={href} href={href} className="text-zinc-600 hover:text-zinc-900">
-                {label}
+          {!MAINTENANCE && (
+            <>
+              <div className="hidden gap-6 md:flex">
+                {NAV.map(([href, label]) => (
+                  <Link key={href} href={href} className="text-zinc-600 hover:text-zinc-900">
+                    {label}
+                  </Link>
+                ))}
+              </div>
+              <Link href="/login" className="ml-auto text-zinc-600 hover:text-zinc-900">
+                Sign in
               </Link>
-            ))}
-          </div>
-          <Link href="/login" className="ml-auto text-zinc-600 hover:text-zinc-900">
-            Sign in
-          </Link>
-          <Link href="/login" className="btn-lemon">
-            Import keys
-          </Link>
+              <Link href="/login" className="btn-lemon">
+                Import keys
+              </Link>
+            </>
+          )}
         </nav>
       </header>
       <main className="flex-1">{children}</main>
@@ -54,32 +65,48 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
             <Logo />
             <p className="muted mt-3">Lemon Squeezy-compatible license keys, after Lemon Squeezy.</p>
           </div>
-          <ul className="space-y-2">
-            <li>
-              <Link href="/lemon-squeezy-shutdown">Lemon Squeezy shutdown</Link>
-            </li>
-            <li>
-              <Link href="/migrate-from-lemon-squeezy">Migrate license keys</Link>
-            </li>
-            <li>
-              <Link href="/stripe-managed-payments-license-keys">Stripe Managed Payments license keys</Link>
-            </li>
-          </ul>
-          <ul className="space-y-2">
-            {NAV.slice(1).map(([href, label]) => (
-              <li key={href}>
-                <Link href={href}>{label}</Link>
-              </li>
-            ))}
-            <li>
-              <a href={SOURCE_URL}>Source code (AGPL-3.0)</a>
-            </li>
-          </ul>
+          {!MAINTENANCE && (
+            <>
+              <ul className="space-y-2">
+                <li>
+                  <Link href="/lemon-squeezy-shutdown">Lemon Squeezy shutdown</Link>
+                </li>
+                <li>
+                  <Link href="/migrate-from-lemon-squeezy">Migrate license keys</Link>
+                </li>
+                <li>
+                  <Link href="/stripe-managed-payments-license-keys">Stripe Managed Payments license keys</Link>
+                </li>
+              </ul>
+              <ul className="space-y-2">
+                {NAV.slice(1).map(([href, label]) => (
+                  <li key={href}>
+                    <Link href={href}>{label}</Link>
+                  </li>
+                ))}
+                <li>
+                  <a href={SOURCE_URL}>Source code (AGPL-3.0)</a>
+                </li>
+              </ul>
+            </>
+          )}
         </div>
-        <p className="mx-auto max-w-6xl px-6 pb-10 text-xs text-zinc-500">
-          LemonKeys is an independent open-source project, not affiliated with, endorsed or sponsored by Lemon Squeezy or Stripe.
-          Lemon Squeezy and Stripe are trademarks of their respective owners. © 2026 LemonKeys.
-        </p>
+        <div className="mx-auto max-w-6xl space-y-3 px-6 pb-10 text-xs text-zinc-500">
+          <p>
+            LemonKeys is an independent open-source project, not affiliated with, endorsed or sponsored by Lemon Squeezy or Stripe.
+            Lemon Squeezy and Stripe are trademarks of their respective owners. © 2026{" "}
+            {hosted ? "LeanBytes UG (haftungsbeschränkt)" : "LemonKeys"}.
+          </p>
+          {hosted && (
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              {LEGAL.map(([href, label]) => (
+                <Link key={href} href={href} className="hover:text-zinc-900">
+                  {label}
+                </Link>
+              ))}
+            </p>
+          )}
+        </div>
       </footer>
     </>
   );
