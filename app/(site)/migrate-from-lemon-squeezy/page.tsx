@@ -179,7 +179,7 @@ export default function Migrate() {
           ],
           [
             "Can I test the migration first?",
-            "Yes. Import with a Lemon Squeezy test-mode API key, point a debug build at LemonKeys, and activate, validate and deactivate a test key before importing live data. After the live import, Check a key in the dashboard compares any of your keys with Lemon Squeezy's answer, field by field.",
+            "Yes. Import with a Lemon Squeezy test-mode API key, point a debug build at LemonKeys, and activate, validate and deactivate a test key before importing live data. After the live import, Check a key in the dashboard compares any imported key with Lemon Squeezy's answer, field by field.",
           ],
           [
             "Does this work for subscription licenses?",

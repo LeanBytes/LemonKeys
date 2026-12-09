@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { hosted } from "@/lib/auth";
 import Link from "next/link";
 import { pageMeta } from "@/lib/site";
 import { Legal } from "../content";
@@ -9,6 +11,7 @@ export const metadata = pageMeta(
 );
 
 export default function Privacy() {
+  if (!hosted) notFound(); // LeanBytes' texts belong to lemonkeys.io, not to self-hosted instances
   return (
     <Legal title="Privacy policy" effective="December 9, 2026">
       <h2>1. Who we are</h2>
@@ -32,7 +35,7 @@ export default function Privacy() {
       <p>
         Our hosting provider processes the technical data every request carries, such as IP address, time, the address requested and
         browser, to deliver the pages and to protect them against attacks. We rely on our legitimate interest in running a secure
-        website. We do not use this data to find out who you are. No cookies are set unless you sign in.
+        website. We do not use this data to find out who you are. The only cookies are the ones that signing in needs.
       </p>
 
       <h2>4. Your seller account</h2>
@@ -60,7 +63,7 @@ export default function Privacy() {
       </p>
       <p>
         <strong>How long.</strong> While your account exists. When it is closed, we delete your account and your keys within 30
-        days, except records the law requires us to keep. The Lemon Squeezy API key is deleted after April 30, 2027 at the latest.
+        days, except records the law requires us to keep. The Lemon Squeezy API key is deleted after April 30, 2027.
       </p>
 
       <h2>5. Keys and buyer data we hold for sellers</h2>

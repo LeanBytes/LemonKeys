@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { JsonLd, Logo } from "@/components/ui";
+import { hosted } from "@/lib/auth";
 import { SITE_URL, SOURCE_URL, SUMMARY } from "@/lib/site";
 
 const NAV = [
@@ -85,15 +86,18 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
         <div className="mx-auto max-w-6xl space-y-3 px-6 pb-10 text-xs text-zinc-500">
           <p>
             LemonKeys is an independent open-source project, not affiliated with, endorsed or sponsored by Lemon Squeezy or Stripe.
-            Lemon Squeezy and Stripe are trademarks of their respective owners. © 2026 LeanBytes UG (haftungsbeschränkt).
+            Lemon Squeezy and Stripe are trademarks of their respective owners. © 2026{" "}
+            {hosted ? "LeanBytes UG (haftungsbeschränkt)" : "LemonKeys"}.
           </p>
-          <p className="flex flex-wrap gap-x-4 gap-y-1">
-            {LEGAL.map(([href, label]) => (
-              <Link key={href} href={href} className="hover:text-zinc-900">
-                {label}
-              </Link>
-            ))}
-          </p>
+          {hosted && (
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              {LEGAL.map(([href, label]) => (
+                <Link key={href} href={href} className="hover:text-zinc-900">
+                  {label}
+                </Link>
+              ))}
+            </p>
+          )}
         </div>
       </footer>
     </>

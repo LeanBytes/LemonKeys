@@ -1,9 +1,12 @@
+import { notFound } from "next/navigation";
+import { hosted } from "@/lib/auth";
 import { pageMeta } from "@/lib/site";
 import { Legal } from "../content";
 
 export const metadata = pageMeta("/imprint", "Legal notice (Impressum)", "Who runs LemonKeys: LeanBytes UG (haftungsbeschränkt), Sindelfingen, Germany.");
 
 export default function Imprint() {
+  if (!hosted) notFound(); // LeanBytes' texts belong to lemonkeys.io, not to self-hosted instances
   return (
     <Legal title="Legal notice (Impressum)">
       <h2>Service provider</h2>
