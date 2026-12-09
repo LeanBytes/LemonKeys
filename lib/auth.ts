@@ -115,6 +115,7 @@ export type Tenant = {
   email_subject: string | null;
   email_body: string | null;
   api_seen_at: Date | null;
+  key_checked_at: Date | null;
 };
 
 export async function requireTenant(): Promise<Tenant> {

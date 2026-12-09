@@ -8,6 +8,12 @@ const NAV = [
   ["/pricing", "Pricing"],
   ["/docs/self-hosting", "Self-hosting"],
 ];
+const LEGAL = [
+  ["/imprint", "Imprint"],
+  ["/privacy", "Privacy"],
+  ["/terms", "Terms"],
+  ["/dpa", "Data processing agreement"],
+];
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -76,10 +82,19 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
             </li>
           </ul>
         </div>
-        <p className="mx-auto max-w-6xl px-6 pb-10 text-xs text-zinc-500">
-          LemonKeys is an independent open-source project, not affiliated with, endorsed or sponsored by Lemon Squeezy or Stripe.
-          Lemon Squeezy and Stripe are trademarks of their respective owners. © 2026 LemonKeys.
-        </p>
+        <div className="mx-auto max-w-6xl space-y-3 px-6 pb-10 text-xs text-zinc-500">
+          <p>
+            LemonKeys is an independent open-source project, not affiliated with, endorsed or sponsored by Lemon Squeezy or Stripe.
+            Lemon Squeezy and Stripe are trademarks of their respective owners. © 2026 LeanBytes UG (haftungsbeschränkt).
+          </p>
+          <p className="flex flex-wrap gap-x-4 gap-y-1">
+            {LEGAL.map(([href, label]) => (
+              <Link key={href} href={href} className="hover:text-zinc-900">
+                {label}
+              </Link>
+            ))}
+          </p>
+        </div>
       </footer>
     </>
   );
