@@ -105,3 +105,14 @@ export function Cta() {
     </aside>
   );
 }
+
+// Imprint, privacy policy, terms and DPA: plain text, no call to action.
+export function Legal({ title, effective, children }: { title: string; effective?: string; children: React.ReactNode }) {
+  return (
+    <article className="mx-auto max-w-3xl px-6 py-16">
+      <h1 className="text-4xl font-bold tracking-tight">{title}</h1>
+      {effective && <p className="muted mt-2">Effective date: {effective}</p>}
+      <div className="copy mt-8">{children}</div>
+    </article>
+  );
+}

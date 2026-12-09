@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { requireTenant, signOut as endSession, type Tenant } from "@/lib/auth";
 import { assertRoom, checkoutUrl, isPlan, portalUrl, refreshStanding } from "@/lib/billing";
@@ -14,6 +15,7 @@ import {
   type Product,
 } from "@/lib/issuing";
 import { importFromLemonSqueezy } from "@/lib/lemonsqueezy";
+import { compareWithLemonSqueezy } from "@/lib/license-api";
 import { decrypt } from "@/lib/secrets";
 
 const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
@@ -226,4 +228,25 @@ export async function openBillingPortal() {
 export async function signOut() {
   await endSession();
   redirect("/login");
+}
+
+export type KeyCheck = ({ error: string } | { diffs: { field: string; a: unknown; b: unknown }[] }) & { key: string };
+
+// Compares one of the seller's keys with Lemon Squeezy's answer. A match ticks off "Check a key".
+export async function checkKey(_prev: KeyCheck | null, fd: FormData): Promise<KeyCheck> {
+  const t = await requireTenant();
+  const key = str(fd, "license_key", 200);
+  const [mine] = await q("select 1 from license_keys where tenant_id = $1 and lower(key) = lower($2)", [t.id, key]);
+  if (!mine) return { key, error: "This key isn't in your LemonKeys. Import or sync again, then compare." };
+  try {
+    const diffs = await compareWithLemonSqueezy(key);
+    if (!diffs.length) {
+      await q("update tenants set key_checked_at = now() where id = $1", [t.id]);
+      revalidatePath("/dashboard");
+    }
+    return { key, diffs };
+  } catch (e) {
+    unstable_rethrow(e);
+    return { key, error: (e as Error).message };
+  }
 }
