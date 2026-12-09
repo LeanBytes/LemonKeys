@@ -8,6 +8,9 @@ export const RAW_URL = `${SOURCE_URL.replace("github.com", "raw.githubuserconten
 export const IMAGE = `ghcr.io/${SOURCE_URL.split("github.com/")[1].toLowerCase()}`; // published by .github/workflows/docker-image.yml
 // One-click self-hosting; reads app.json + heroku.yml from the repo root.
 export const HEROKU_DEPLOY_URL = `https://www.heroku.com/deploy?template=${SOURCE_URL}`;
+// MAINTENANCE=1: a holding page replaces the home page and the site's links. Sign-in, dashboard, docs, legal pages, buyer
+// pages, the License API and webhooks keep working. Read at build time, so switching it needs a redeploy.
+export const MAINTENANCE = process.env.MAINTENANCE === "1";
 export const UPDATED = "2026-11-27";
 export const UPDATED_LABEL = "November 27, 2026";
 

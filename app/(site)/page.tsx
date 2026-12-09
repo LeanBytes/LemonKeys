@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { HerokuButton, JsonLd } from "@/components/ui";
 import { PLANS } from "@/lib/billing";
-import { API_BASE, HEROKU_DEPLOY_URL, pageMeta, SITE_URL, SOURCE_URL, SRC, SUMMARY, UPDATED, UPDATED_LABEL } from "@/lib/site";
+import { API_BASE, HEROKU_DEPLOY_URL, MAINTENANCE, pageMeta, SITE_URL, SOURCE_URL, SRC, SUMMARY, UPDATED, UPDATED_LABEL } from "@/lib/site";
 import { Faq } from "./content";
 
 const TITLE = "LemonKeys: keep your Lemon Squeezy license keys working";
@@ -185,6 +185,7 @@ const SCHEMA = {
 };
 
 export default function Home() {
+  if (MAINTENANCE) return <h1 className="py-32 text-center text-2xl font-bold">Coming soon.</h1>;
   return (
     <>
       <JsonLd data={SCHEMA} />
