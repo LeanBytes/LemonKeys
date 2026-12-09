@@ -2,7 +2,8 @@ import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CopyButton } from "@/components/copy-button";
-import { day, Flash, one } from "@/components/ui";
+import { Submit } from "@/components/submit";
+import { day, Ext, Flash, one } from "@/components/ui";
 import { hosted, requireTenant } from "@/lib/auth";
 import { billingEnabled, capOf, isPlan, PLANS } from "@/lib/billing";
 import { q } from "@/lib/db";
@@ -123,12 +124,12 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
             {Object.entries(PLANS).map(([id, p]) => (
               <form key={id} action={startCheckout}>
                 <input type="hidden" name="plan" value={id} />
-                <button className="btn-light h-auto w-full flex-col py-4 whitespace-normal">
+                <Submit className="btn-light h-auto w-full flex-col py-4 whitespace-normal">
                   <span>
                     {p.name}: €{p.eur}/month
                   </span>
                   <span className="font-normal text-zinc-500">up to {keysLabel(p.keys)}</span>
-                </button>
+                </Submit>
               </form>
             ))}
           </div>
@@ -140,7 +141,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
             {isPlan(t.plan) ? PLANS[t.plan].name : t.plan}: {c.keys.toLocaleString("en")} of {keysLabel(cap)} used
           </p>
           <form action={openBillingPortal}>
-            <button className="btn-light">Change plan or billing</button>
+            <Submit className="btn-light">Change plan or billing</Submit>
           </form>
         </div>
       ),
@@ -159,22 +160,12 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
           </p>
           <div className="flex flex-wrap gap-3">
             <form action={importLemonSqueezy}>
-              <button className="btn">Sync now</button>
+              <Submit busy="Syncing…">Sync now</Submit>
             </form>
             <form action={disconnectLemonSqueezy}>
-              <button className="btn-light">Disconnect</button>
+              <Submit className="btn-light">Disconnect</Submit>
             </form>
           </div>
-          <details className="mt-3 text-sm">
-            <summary className="cursor-pointer text-zinc-600">Webhook details for manual setup</summary>
-            <p className="mt-2">
-              URL: <code className="break-all">{`${appUrl}/api/webhooks/lemonsqueezy/${t.id}`}</code>
-            </p>
-            <p>
-              Signing secret: <code>{t.ls_webhook_secret}</code>
-            </p>
-            <p>Events: license_key_created, license_key_updated</p>
-          </details>
         </>
       ) : (
         <form action={importLemonSqueezy} className="space-y-3">
@@ -188,9 +179,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
               <label className="label" htmlFor="ls-key">
                 Lemon Squeezy API key (live mode)
               </label>
-              <a href="https://app.lemonsqueezy.com/settings/api" target="_blank" rel="noreferrer" className="link text-sm">
-                Create one in Lemon Squeezy ↗
-              </a>
+              <Ext href="https://app.lemonsqueezy.com/settings/api">Create one in Lemon Squeezy</Ext>
             </div>
             <input id="ls-key" name="api_key" {...secret} />
           </div>
@@ -198,7 +187,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
             <input type="checkbox" name="keep_sync" defaultChecked className="mt-1" />
             <span>Keep syncing new keys until Lemon Squeezy shuts down. The key is stored encrypted and deleted after April 30, 2027.</span>
           </label>
-          <button className="btn">Import keys</button>
+          <Submit busy="Importing…">Import keys</Submit>
         </form>
       ),
   };
@@ -278,7 +267,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
         <div className="flex flex-wrap items-center gap-4">
           <p className="text-sm">Connected. Every paid checkout gets a key by email.</p>
           <form action={disconnectStripe}>
-            <button className="btn-light">Disconnect</button>
+            <Submit className="btn-light">Disconnect</Submit>
           </form>
         </div>
         <details className="mt-3 text-sm">
@@ -294,9 +283,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
             <label className="label" htmlFor="stripe-key">
               Stripe restricted key
             </label>
-            <a href={STRIPE_KEY_URL} target="_blank" rel="noreferrer" className="link text-sm">
-              Create one in Stripe ↗
-            </a>
+            <Ext href={STRIPE_KEY_URL}>Create one in Stripe</Ext>
           </div>
           <input id="stripe-key" name="api_key" {...secret} placeholder="rk_live_…" />
           <p className="muted mt-1">Permissions: Checkout Sessions read, Webhook Endpoints write.</p>
@@ -313,7 +300,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
             <input id="stripe-whsec" name="webhook_secret" {...secret} placeholder="whsec_…" />
           </div>
         )}
-        <button className="btn">Connect Stripe</button>
+        <Submit busy="Connecting…">Connect Stripe</Submit>
       </form>
     ),
   };
@@ -357,7 +344,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
                 placeholder="Forever"
                 className="input"
               />
-              <button className="btn-light">Save</button>
+              <Submit className="btn-light">Save</Submit>
             </form>
           );
         })}
@@ -369,7 +356,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
             <StripeProductField options={stripeProducts} value={null} label="Stripe product" />
             <input name="activation_limit" aria-label="Activations" type="number" min="1" placeholder="Activations: unlimited" className="input" />
             <input name="expires_after_days" aria-label="Valid for days" type="number" min="1" placeholder="Valid for days: forever" className="input" />
-            <button className="btn">Add product</button>
+            <Submit>Add product</Submit>
           </form>
         </details>
       </div>
@@ -422,7 +409,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
             </select>
             <input name="email" aria-label="Buyer email" type="email" required placeholder="Buyer email" className="input" />
             <input name="name" aria-label="Buyer name" placeholder="Buyer name" className="input" />
-            <button className="btn">Issue</button>
+            <Submit>Issue</Submit>
             <label className="flex items-center gap-2 text-sm sm:col-span-4">
               <input type="checkbox" name="send" /> Email the key to the buyer
             </label>
@@ -454,10 +441,10 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
           </label>
           <p className="text-xs text-zinc-500">Placeholders: {EMAIL_PLACEHOLDERS.map((p) => `{{${p}}}`).join(" ")}</p>
           <div className="flex flex-wrap gap-3">
-            <button className="btn-light">Save</button>
-            <button formAction={sendTestEmail} className="btn-light">
+            <Submit className="btn-light">Save</Submit>
+            <Submit formAction={sendTestEmail} className="btn-light" busy="Sending…">
               Save and send me a test
-            </button>
+            </Submit>
           </div>
         </form>
       </section>

@@ -76,6 +76,7 @@ type IssueOptions = {
   ref?: string; // idempotency key, e.g. checkout session + line item
   subscription?: string | null;
   paymentIntent?: string | null;
+  testMode?: boolean; // bought in a Stripe test-mode checkout
 };
 
 // Returns the key and whether it was created now (false when `ref` was already issued).
@@ -86,16 +87,16 @@ export async function issueKey(p: Product, o: IssueOptions): Promise<[IssuedKey,
   const [created] = await q<IssuedKey>(
     `insert into license_keys (id, tenant_id, key, source, source_ref, activation_limit, expires_at,
        store_id, order_id, order_item_id, product_id, product_name, variant_id, variant_name,
-       customer_id, customer_name, customer_email, stripe_subscription_id, stripe_payment_intent_id)
+       customer_id, customer_name, customer_email, stripe_subscription_id, stripe_payment_intent_id, test_mode)
      select n, $1::text, $2::text, $3::text, $4::text, $5::int, now() + make_interval(days => $6::int),
-       $7::bigint, n, n, $8::bigint, $9::text, $10::bigint, $11::text, n, $12::text, $13::text, $14::text, $15::text
+       $7::bigint, n, n, $8::bigint, $9::text, $10::bigint, $11::text, n, $12::text, $13::text, $14::text, $15::text, $16::boolean
      from (select nextval(pg_get_serial_sequence('license_keys', 'id')) as n) s
      on conflict (source_ref) do nothing
      returning *`,
     [
       p.tenant_id, randomUUID(), o.source, o.ref ?? null, limit, p.expires_after_days,
       p.store_id, p.product_id, p.product_name, p.variant_id, p.variant_name,
-      o.name, o.email, o.subscription ?? null, o.paymentIntent ?? null,
+      o.name, o.email, o.subscription ?? null, o.paymentIntent ?? null, o.testMode ?? false,
     ],
   );
   if (created) return [created, true];
@@ -180,6 +181,7 @@ export async function fulfillCheckout(t: Tenant, stripe: Stripe, sessionId: stri
       ref: `${s.id}:${li.id}`,
       subscription: typeof s.subscription === "string" ? s.subscription : (s.subscription?.id ?? null),
       paymentIntent: typeof s.payment_intent === "string" ? s.payment_intent : (s.payment_intent?.id ?? null),
+      testMode: !s.livemode,
     });
     // Not emailed yet (new key, or an earlier send failed): try again on every webhook retry.
     if (email && !key.emailed_at) await emailKey(key, t).catch((e) => (emailError ??= e));

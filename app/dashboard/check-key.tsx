@@ -1,13 +1,15 @@
 "use client";
 
 import { useActionState } from "react";
+import { Submit } from "@/components/submit";
+import { Ext } from "@/components/ui";
 import { checkKey } from "./actions";
 
 const show = (v: unknown) => (v === undefined ? "–" : JSON.stringify(v));
 
 // Paste a key: does an app get the same answer from LemonKeys as from Lemon Squeezy?
 export function CheckKey() {
-  const [result, action, pending] = useActionState(checkKey, null);
+  const [result, action] = useActionState(checkKey, null);
   return (
     <form action={action} className="space-y-3">
       <div>
@@ -15,9 +17,7 @@ export function CheckKey() {
           <label className="label" htmlFor="check-key">
             License key
           </label>
-          <a href="https://app.lemonsqueezy.com/licenses" target="_blank" rel="noreferrer" className="link text-sm">
-            Copy one from Lemon Squeezy ↗
-          </a>
+          <Ext href="https://app.lemonsqueezy.com/licenses">Copy one from Lemon Squeezy</Ext>
         </div>
         <div className="flex gap-3">
           <input
@@ -31,9 +31,7 @@ export function CheckKey() {
             data-lpignore="true"
             className="input font-mono"
           />
-          <button className="btn" disabled={pending}>
-            {pending ? "Comparing…" : "Compare"}
-          </button>
+          <Submit busy="Comparing…">Compare</Submit>
         </div>
       </div>
       <div role="status">
