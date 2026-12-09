@@ -1,6 +1,7 @@
 // Drop-in implementation of the Lemon Squeezy License API (/v1/licenses/activate|validate|deactivate).
 // Response shapes, field order, status codes and strings mirror api.lemonsqueezy.com.
 import { q, tx } from "./db";
+import { diffAnswers } from "./diff";
 import { refreshInstances } from "./lemonsqueezy";
 import { decrypt } from "./secrets";
 
@@ -92,7 +93,8 @@ const KEY_SQL = `select k.*, t.grace_ends_at, t.ls_api_key, t.api_seen_at,
     (select count(*) from instances i where i.license_key_id = k.id)::int as usage
   from license_keys k join tenants t on t.id = k.tenant_id where lower(k.key) = lower($1)`;
 
-export async function handleLicenseRequest(action: Action, input: Record<string, string>): Promise<Result> {
+// track = false: a check from the dashboard, which must not count as the seller's app calling.
+export async function handleLicenseRequest(action: Action, input: Record<string, string>, track = true): Promise<Result> {
   const missing = REQUIRED[action].filter((f) => !input[f]);
   if (missing.length) {
     // Laravel validation response, as LS sends it
@@ -114,7 +116,7 @@ export async function handleLicenseRequest(action: Action, input: Record<string,
   const blocked = (k: Key) => k.grace_ends_at !== null && k.grace_ends_at < new Date();
   // The seller's first real request ticks off "Update your app" in the dashboard. Written once per seller.
   const seen = async (k: Key) => {
-    if (!k.api_seen_at) await q("update tenants set api_seen_at = now() where id = $1 and api_seen_at is null", [k.tenant_id]);
+    if (track && !k.api_seen_at) await q("update tenants set api_seen_at = now() where id = $1 and api_seen_at is null", [k.tenant_id]);
   };
 
   if (action === "activate") {
@@ -160,6 +162,20 @@ export async function handleLicenseRequest(action: Action, input: Record<string,
   await q("delete from instances where id = $1", [inst.id]);
   k.usage--;
   return { status: 200, body: { deactivated: true, error: null, license_key: licenseKey(k), meta: meta(k) } };
+}
+
+// What an app gets for a validate request from Lemon Squeezy and from LemonKeys: the fields that differ.
+export async function compareWithLemonSqueezy(licenseKey: string) {
+  const theirs = await fetch("https://api.lemonsqueezy.com/v1/licenses/validate", {
+    method: "POST",
+    headers: { Accept: "application/json" },
+    body: new URLSearchParams({ license_key: licenseKey }),
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null);
+  const body = theirs && theirs.status !== 429 && theirs.status < 500 ? await theirs.json().catch(() => null) : null;
+  if (!theirs || typeof body?.valid !== "boolean") throw new Error("Lemon Squeezy didn't answer. Try again in a minute.");
+  const ours = await handleLicenseRequest("validate", { license_key: licenseKey }, false);
+  return diffAnswers({ "HTTP status": theirs.status, ...body }, { "HTTP status": ours.status, ...ours.body });
 }
 
 async function findInstance(k: Key, id: string) {

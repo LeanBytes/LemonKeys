@@ -1,7 +1,8 @@
 // Buyer-facing success page: Checkout redirects here with ?session_id={CHECKOUT_SESSION_ID}.
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { one } from "@/components/ui";
-import type { Tenant } from "@/lib/auth";
+import { hosted, type Tenant } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { fulfillCheckout, tenantStripe } from "@/lib/issuing";
 
@@ -40,6 +41,11 @@ export default async function Claim({ params, searchParams }: PageProps<"/claim/
             </li>
           ))}
         </ul>
+      )}
+      {hosted && (
+        <p className="muted mt-12 text-xs">
+          Delivered by LemonKeys · <Link href="/imprint">Imprint</Link> · <Link href="/privacy">Privacy</Link>
+        </p>
       )}
     </main>
   );
