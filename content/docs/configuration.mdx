@@ -16,7 +16,7 @@ edition; without it, the instance is self-hosted with one owner.
 | `DATABASE_URL`      | Yes*     | Postgres 15+ connection string. Set for you by Docker Compose and Heroku Postgres.                              |
 | `POSTGRES_PASSWORD` | Compose  | Password of the bundled Postgres. Hex only, since it becomes part of a URL: `openssl rand -hex 24`.            |
 | `SMTP_URL`          | No       | SMTP server for key emails, e.g. `smtps://resend:re_…@smtp.resend.com:465`.                                    |
-| `MAIL_FROM`         | No       | Sender address, e.g. `Example App <keys@example.com>`.                                                         |
+| `MAIL_FROM`         | No       | Sender address, e.g. `Example App <keys@example.com>`. Default: `keys@` the domain of `APP_URL`.               |
 | `PORT`              | No       | Docker Compose: host port of the app (default `3000`).                                                         |
 | `LEMONKEYS_IMAGE`   | No       | Docker Compose: pin a version, e.g. `ghcr.io/leanbytes/lemonkeys:1.0` (default `latest`).                        |
 | `PGSSLMODE`         | Heroku   | `no-verify`, because Heroku Postgres requires SSL. Set by the Heroku button.                                    |
