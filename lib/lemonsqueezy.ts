@@ -65,21 +65,23 @@ function keyRow(k: Res, item: Record<string, any> | undefined) {
     customer_id: a.customer_id ?? 0,
     customer_name: a.user_name ?? "",
     customer_email: a.user_email ?? "",
+    test_mode: a.test_mode === true,
   };
 }
 type KeyRow = ReturnType<typeof keyRow>;
 
 const KEY_COLS =
-  "ls_id bigint, key text, status text, disabled boolean, activation_limit int, expires_at timestamptz, created_at timestamptz, store_id bigint, order_id bigint, order_item_id bigint, product_id bigint, product_name text, variant_id bigint, variant_name text, customer_id bigint, customer_name text, customer_email text";
+  "ls_id bigint, key text, status text, disabled boolean, activation_limit int, expires_at timestamptz, created_at timestamptz, store_id bigint, order_id bigint, order_item_id bigint, product_id bigint, product_name text, variant_id bigint, variant_name text, customer_id bigint, customer_name text, customer_email text, test_mode boolean";
 
 async function upsertKeys(tenantId: string, rows: KeyRow[]) {
   for (let i = 0; i < rows.length; i += 500) {
     await q(
       `insert into license_keys (tenant_id, source, ls_id, key, status, disabled, activation_limit, expires_at, created_at,
-         store_id, order_id, order_item_id, product_id, product_name, variant_id, variant_name, customer_id, customer_name, customer_email)
+         store_id, order_id, order_item_id, product_id, product_name, variant_id, variant_name, customer_id, customer_name, customer_email,
+         test_mode)
        select $1, 'lemonsqueezy', x.* from jsonb_to_recordset($2::jsonb) as x(${KEY_COLS})
        on conflict (tenant_id, ls_id) do update set
-         key = excluded.key, status = excluded.status, disabled = excluded.disabled,
+         key = excluded.key, status = excluded.status, disabled = excluded.disabled, test_mode = excluded.test_mode,
          activation_limit = excluded.activation_limit, expires_at = excluded.expires_at,
          customer_name = excluded.customer_name, customer_email = excluded.customer_email,
          product_name = coalesce(nullif(excluded.product_name, ''), license_keys.product_name),

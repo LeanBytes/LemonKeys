@@ -48,6 +48,18 @@ export function HerokuButton({ href, className = "" }: { href: string; className
   );
 }
 
+// A link to another site, in a new tab. The arrow keeps the text's size and stays out of the underline.
+export function Ext({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className="link inline-flex items-center gap-1 text-sm">
+      {children}
+      <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 12 12 4M5.5 4H12v6.5" />
+      </svg>
+    </a>
+  );
+}
+
 export const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 export const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "–");
 

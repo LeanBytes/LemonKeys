@@ -46,6 +46,7 @@ type Key = {
   customer_id: number;
   customer_name: string;
   customer_email: string;
+  test_mode: boolean;
   usage: number;
   grace_ends_at: Date | null;
   ls_api_key: string | null;
@@ -71,6 +72,7 @@ const licenseKey = (k: Key) => ({
   activation_usage: k.usage,
   created_at: ts(k.created_at),
   expires_at: ts(k.expires_at),
+  test_mode: k.test_mode,
 });
 
 const meta = (k: Key) => ({

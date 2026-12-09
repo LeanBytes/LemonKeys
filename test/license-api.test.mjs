@@ -70,7 +70,8 @@ test("activate, validate, hit the limit, deactivate", async () => {
   const a = await call("activate", { license_key: k, instance_name: "MacBook" });
   assert.equal(a.status, 200);
   assert.deepEqual(Object.keys(a.body), ["activated", "error", "license_key", "instance", "meta"]);
-  assert.deepEqual(Object.keys(a.body.license_key), ["id", "status", "key", "activation_limit", "activation_usage", "created_at", "expires_at"]);
+  assert.deepEqual(Object.keys(a.body.license_key), ["id", "status", "key", "activation_limit", "activation_usage", "created_at", "expires_at", "test_mode"]);
+  assert.equal(a.body.license_key.test_mode, false);
   assert.equal(a.body.activated, true);
   assert.equal(a.body.error, null);
   assert.equal(a.body.license_key.status, "active");
