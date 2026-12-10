@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ComponentProps, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 
 type Action = (fd: FormData) => Promise<void>;
@@ -31,9 +31,4 @@ export function Submit({
       {spinning && busy ? busy : children}
     </button>
   );
-}
-
-// A filter's dropdown: picking an option submits its form.
-export function AutoSubmitSelect(props: ComponentProps<"select">) {
-  return <select {...props} onChange={(e) => e.currentTarget.form?.requestSubmit()} />;
 }

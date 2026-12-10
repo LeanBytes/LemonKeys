@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AutoSubmitSelect } from "@/components/submit";
+import { FilterSelect } from "@/components/filter-select";
 import { one } from "@/components/ui";
 import { requireTenant } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -35,26 +35,25 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
   const n = Number(one(sp.page));
   const page = Number.isSafeInteger(n) && n > 1 ? n : 1; // a hand-typed ?page=1.5 would break the query
   const like = search.replace(/[\\%_]/g, "\\$&");
-  // The products that have keys, each under the name of its newest key.
+  // The product names that have keys. By name, not ID: products added in the dashboard get one ID per variant.
+  // ponytail: reads all of the seller's keys; add an index on (tenant_id, product_name) once sellers have 100k+ keys.
   const products = (
-    await q<{ product_id: number; product_name: string }>(
-      `select distinct on (product_id) product_id, product_name from license_keys where tenant_id = $1
-       order by product_id, created_at desc`,
+    await q<{ product_name: string }>(
+      `select distinct product_name from license_keys where tenant_id = $1 and product_name <> '' order by 1`,
       [t.id],
     )
-  ).sort((a, b) => a.product_name.localeCompare(b.product_name));
-  // Only an ID from that list counts, so a hand-typed ?product=x can't break the query.
-  const product = products.find((p) => String(p.product_id) === one(sp.product))?.product_id ?? null;
+  ).map((p) => p.product_name);
+  const product = products.includes(one(sp.product)) ? one(sp.product) : ""; // the dropdown can only show a listed one
   const rows = await q(
     `select k.*, (select count(*) from instances i where i.license_key_id = k.id)::int as usage
      from license_keys k
      where k.tenant_id = $1 and ($2 = '' or k.key ilike $2 || '%' or k.customer_email ilike '%' || $2 || '%'
-       or k.customer_name ilike '%' || $2 || '%') and ($4::bigint is null or k.product_id = $4)
+       or k.customer_name ilike '%' || $2 || '%') and ($4 = '' or k.product_name = $4)
      order by k.created_at desc, k.id desc limit ${PAGE + 1} offset $3`,
     [t.id, like, (page - 1) * PAGE, product],
   );
   const more = rows.length > PAGE;
-  const link = (p: number) => `/dashboard/keys?${new URLSearchParams({ q: search, product: String(product ?? ""), page: String(p) })}`;
+  const link = (p: number) => `/dashboard/keys?${new URLSearchParams({ q: search, product, page: String(p) })}`;
 
   return (
     <div className="space-y-6">
@@ -76,19 +75,22 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
             </svg>
           </button>
         </div>
-        <AutoSubmitSelect
-          name="product"
-          aria-label="Product"
-          defaultValue={product ?? ""}
-          className="h-12 rounded-xl border border-zinc-200 bg-white px-4 text-sm focus:border-zinc-900 focus:outline-none sm:w-56"
-        >
-          <option value="">All products</option>
-          {products.map((p) => (
-            <option key={p.product_id} value={p.product_id}>
-              {p.product_name}
-            </option>
-          ))}
-        </AutoSubmitSelect>
+        {products.length > 1 && (
+          <FilterSelect
+            name="product"
+            value={product}
+            aria-label="Product"
+            autoComplete="off"
+            className="h-12 rounded-xl border border-zinc-200 bg-white px-4 text-sm focus:border-zinc-900 focus:outline-none sm:w-56"
+          >
+            <option value="">All products</option>
+            {products.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </FilterSelect>
+        )}
       </form>
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-sm whitespace-nowrap">
@@ -154,7 +156,9 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
               <tr>
                 <td colSpan={6} className="px-4 py-10 text-center whitespace-normal text-zinc-500">
                   {search ? (
-                    <>No keys match “{search}”.</>
+                    <>
+                      No {product ? `${product} keys` : "keys"} match “{search}”.
+                    </>
                   ) : page > 1 ? (
                     "No more keys."
                   ) : (
