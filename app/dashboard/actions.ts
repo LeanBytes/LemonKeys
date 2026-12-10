@@ -112,6 +112,24 @@ export async function disconnectLemonSqueezy() {
   });
 }
 
+// Back to a new account: keys and their activations, products, connections and settings go; the login and plan stay.
+// Webhooks left in Lemon Squeezy or Stripe are ignored without a stored key, and replaced when the seller connects again.
+export async function deleteAllData(fd: FormData) {
+  const t = await requireTenant();
+  await act("/dashboard", async () => {
+    if (str(fd, "confirm") !== "delete") throw new Error("Type delete to confirm.");
+    await q(
+      `with k as (delete from license_keys where tenant_id = $1), p as (delete from products where tenant_id = $1)
+       update tenants set store_name = null, support_email = null, email_subject = null, email_body = null, ls_api_key = null,
+         ls_synced_at = null, stripe_api_key = null, stripe_webhook_secret = null, api_seen_at = null, key_checked_at = null
+       where id = $1`,
+      [t.id],
+    );
+    await refreshStanding(t.id);
+    return "Deleted all keys and settings.";
+  });
+}
+
 export async function connectStripeAccount(fd: FormData) {
   const t = await requireTenant();
   await act("/dashboard", async () => {
