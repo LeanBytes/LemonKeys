@@ -11,6 +11,7 @@ import { DEFAULT_BODY, DEFAULT_SUBJECT, EMAIL_PLACEHOLDERS, tenantStripe, type P
 import { appPrompt } from "@/lib/prompts";
 import {
   connectStripeAccount,
+  deleteAllData,
   disconnectLemonSqueezy,
   disconnectStripe,
   importLemonSqueezy,
@@ -447,6 +448,39 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
             </Submit>
           </div>
         </form>
+      </section>
+
+      <section className="card border-red-200">
+        <h2 className="font-semibold text-red-700">Danger zone</h2>
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm font-medium">Delete all keys and settings</summary>
+          <form action={deleteAllData} className="mt-3 space-y-3">
+            <p className="muted">
+              Deletes every key, activation and product, and disconnects Lemon Squeezy and Stripe. Apps that check these keys with
+              LemonKeys will reject them.
+            </p>
+            <div>
+              <label className="label" htmlFor="confirm-delete">
+                Type delete to confirm
+              </label>
+              <div className="flex flex-wrap gap-3">
+                <input
+                  id="confirm-delete"
+                  name="confirm"
+                  required
+                  pattern="delete"
+                  title="Type delete"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="input max-w-xs"
+                />
+                <Submit className="btn bg-red-600 hover:bg-red-700" busy="Deleting…">
+                  Delete everything
+                </Submit>
+              </div>
+            </div>
+          </form>
+        </details>
       </section>
     </div>
   );
