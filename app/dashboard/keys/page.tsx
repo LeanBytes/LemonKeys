@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FilterSelect } from "@/components/filter-select";
 import { one } from "@/components/ui";
 import { requireTenant } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -34,35 +35,62 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
   const n = Number(one(sp.page));
   const page = Number.isSafeInteger(n) && n > 1 ? n : 1; // a hand-typed ?page=1.5 would break the query
   const like = search.replace(/[\\%_]/g, "\\$&");
+  // The product names that have keys. By name, not ID: products added in the dashboard get one ID per variant.
+  // ponytail: reads all of the seller's keys; add an index on (tenant_id, product_name) once sellers have 100k+ keys.
+  const products = (
+    await q<{ product_name: string }>(
+      `select distinct product_name from license_keys where tenant_id = $1 and product_name <> '' order by 1`,
+      [t.id],
+    )
+  ).map((p) => p.product_name);
+  const product = products.includes(one(sp.product)) ? one(sp.product) : ""; // the dropdown can only show a listed one
   const rows = await q(
     `select k.*, (select count(*) from instances i where i.license_key_id = k.id)::int as usage
      from license_keys k
      where k.tenant_id = $1 and ($2 = '' or k.key ilike $2 || '%' or k.customer_email ilike '%' || $2 || '%'
-       or k.customer_name ilike '%' || $2 || '%')
+       or k.customer_name ilike '%' || $2 || '%') and ($4 = '' or k.product_name = $4)
      order by k.created_at desc, k.id desc limit ${PAGE + 1} offset $3`,
-    [t.id, like, (page - 1) * PAGE],
+    [t.id, like, (page - 1) * PAGE, product],
   );
   const more = rows.length > PAGE;
-  const link = (p: number) => `/dashboard/keys?${new URLSearchParams({ q: search, page: String(p) })}`;
+  const link = (p: number) => `/dashboard/keys?${new URLSearchParams({ q: search, product, page: String(p) })}`;
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">License keys</h1>
-      <form className="relative">
-        <input
-          name="q"
-          type="search"
-          aria-label="Search keys"
-          defaultValue={search}
-          placeholder="Search by key, name or email…"
-          className="h-12 w-full rounded-xl border border-zinc-200 bg-white pr-4 pl-12 text-sm placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
-        />
-        <button aria-label="Search" className="absolute top-1/2 left-3 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:text-zinc-900">
-          <svg aria-hidden viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
-            <circle cx="9" cy="9" r="6" />
-            <path d="m17 17-3.5-3.5" />
-          </svg>
-        </button>
+      <form className="flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1">
+          <input
+            name="q"
+            type="search"
+            aria-label="Search keys"
+            defaultValue={search}
+            placeholder="Search by key, name or email…"
+            className="h-12 w-full rounded-xl border border-zinc-200 bg-white pr-4 pl-12 text-sm placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
+          />
+          <button aria-label="Search" className="absolute top-1/2 left-3 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:text-zinc-900">
+            <svg aria-hidden viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
+              <circle cx="9" cy="9" r="6" />
+              <path d="m17 17-3.5-3.5" />
+            </svg>
+          </button>
+        </div>
+        {products.length > 1 && (
+          <FilterSelect
+            name="product"
+            value={product}
+            aria-label="Product"
+            autoComplete="off"
+            className="h-12 rounded-xl border border-zinc-200 bg-white px-4 text-sm focus:border-zinc-900 focus:outline-none sm:w-56"
+          >
+            <option value="">All products</option>
+            {products.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </FilterSelect>
+        )}
       </form>
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-sm whitespace-nowrap">
@@ -128,7 +156,9 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
               <tr>
                 <td colSpan={6} className="px-4 py-10 text-center whitespace-normal text-zinc-500">
                   {search ? (
-                    <>No keys match “{search}”.</>
+                    <>
+                      No {product ? `${product} keys` : "keys"} match “{search}”.
+                    </>
                   ) : page > 1 ? (
                     "No more keys."
                   ) : (
