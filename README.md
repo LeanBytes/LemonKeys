@@ -105,8 +105,11 @@ app. Managed Payments must be activated in the Stripe Dashboard.
 1. Supabase: create a project in Frankfurt. Copy the transaction pooler string into `DATABASE_URL`, the project URL and
    publishable key into `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY`. Under Authentication, set the Site URL
    to `https://lemonkeys.io`, add `https://lemonkeys.io/auth/callback` as a redirect URL, and configure
-   custom SMTP (e.g. Resend) for auth emails. All tables have row level security enabled, so the Data API
-   exposes nothing; you can also turn the Data API off.
+   custom SMTP (e.g. Resend) for auth emails. Under Authentication → Emails, make the links work in any browser,
+   not only the one that asked for them: in **Confirm signup** link to
+   `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email`, in **Reset password** to
+   `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password`. All tables have
+   row level security enabled, so the Data API exposes nothing; you can also turn the Data API off.
 2. Vercel (Pro, imports run up to 800 s): import the repo, set the env vars above for Production only. Production
    builds run the migrations first; `vercel.json` pins the functions to Frankfurt, next to the database.
 3. Domains: `lemonkeys.io` (primary, `www` redirects to it) and `api.lemonkeys.io` on the same project; the License

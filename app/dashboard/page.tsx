@@ -1,14 +1,16 @@
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+import { cookies } from "next/headers";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { Submit } from "@/components/submit";
 import { day, Ext, Flash, one } from "@/components/ui";
 import { hosted, requireTenant } from "@/lib/auth";
-import { billingEnabled, capOf, isPlan, PLANS } from "@/lib/billing";
+import { billingEnabled, capOf, isPlan, keysLabel, PLANS } from "@/lib/billing";
 import { q } from "@/lib/db";
 import { DEFAULT_BODY, DEFAULT_SUBJECT, EMAIL_PLACEHOLDERS, tenantStripe, type Product } from "@/lib/issuing";
-import { appPrompt } from "@/lib/prompts";
+import { appPrompt, newAppPrompt, productIds } from "@/lib/prompts";
 import {
   connectStripeAccount,
   deleteAllData,
@@ -27,8 +29,6 @@ import { CheckKey } from "./check-key";
 export const metadata = { title: "Dashboard", robots: { index: false } };
 export const maxDuration = 800; // a large Lemon Squeezy import takes minutes
 
-const keysLabel = (n: number) => (n === Infinity ? "unlimited keys" : `${n.toLocaleString("en")} keys`);
-
 // API keys go into plain text fields: browsers fill a saved login into every password field.
 const secret = {
   type: "text",
@@ -44,12 +44,29 @@ const secret = {
 const STRIPE_KEY_URL =
   "https://dashboard.stripe.com/apikeys/create?name=LemonKeys&permissions[0]=rak_checkout_session_read&permissions[1]=rak_webhook_write";
 
+// Which "Get started" steps the seller sees: moving from Lemon Squeezy, or starting without it. Kept per browser.
+const START_COOKIE = "lk_start";
+
+async function chooseStart(fd: FormData) {
+  "use server";
+  (await cookies()).set(START_COOKIE, fd.get("start") === "fresh" ? "fresh" : "ls", {
+    path: "/dashboard",
+    maxAge: 31_536_000,
+    httpOnly: true,
+    sameSite: "lax",
+  });
+  redirect("/dashboard");
+}
+
 type Step = { title: string; done: boolean; body: ReactNode };
 
-function Checklist({ title, steps }: { title: string; steps: Step[] }) {
+function Checklist({ title, aside, steps }: { title: string; aside?: ReactNode; steps: Step[] }) {
   return (
     <section className="card">
-      <h2 className="font-semibold">{title}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold">{title}</h2>
+        {aside}
+      </div>
       <ol className="mt-5 space-y-7">
         {steps.map((step, i) => (
           <li key={step.title} className="flex gap-4">
@@ -114,6 +131,10 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
   const paused = t.grace_ends_at && t.grace_ends_at < new Date();
   const apiBase = hosted ? "https://api.lemonkeys.io" : appUrl;
   const prompt = appPrompt(apiBase);
+  // Without a pick, sellers with Lemon Squeezy data or no data yet see the Lemon Squeezy steps.
+  const picked = (await cookies()).get(START_COOKIE)?.value;
+  const fromLs = c.imported > 0 || t.ls_synced_at !== null || !!t.ls_api_key;
+  const fresh = picked ? picked === "fresh" : !fromLs && (products.length > 0 || !!t.stripe_api_key);
 
   const planStep: Step = {
     title: "Pick a plan",
@@ -241,24 +262,60 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
     </Tabs>
   );
 
-  const appStep: Step = {
-    title: "Update your app",
+  const appStep = (title: string, steps: ReactNode, waiting: string): Step => ({
+    title,
     done: t.api_seen_at !== null,
     body: t.api_seen_at ? (
       <>
         <p className="muted">First license check arrived on {day(t.api_seen_at)}.</p>
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer text-zinc-600">How to update an app</summary>
-          <div className="mt-3">{howTo}</div>
+          <div className="mt-3">{steps}</div>
         </details>
       </>
     ) : (
       <>
-        {howTo}
-        <p className="muted mt-3">Waiting for the first license check from your app.</p>
+        {steps}
+        <p className="muted mt-3">{waiting}</p>
       </>
     ),
-  };
+  });
+
+  const newPrompt = newAppPrompt(apiBase, products);
+  const code = "rounded bg-zinc-100 px-1 break-all";
+  const newHowTo = (
+    <Tabs items={["I do it", "My agent does it"]} className="my-0">
+      <Tab className="bg-white">
+        <ol className="list-decimal space-y-3 pl-5 text-sm">
+          <li>
+            When the user enters a key, send it with a device name to <code className={code}>POST {apiBase}/v1/licenses/activate</code>{" "}
+            and store the <code className={code}>instance.id</code> you get back.
+          </li>
+          <li>
+            On later launches, send both to <code className={code}>/v1/licenses/validate</code>. Accept the key only if{" "}
+            <code className={code}>meta.product_id</code> is {productIds(products)}.
+          </li>
+          <li>
+            When the user signs out, send both to <code className={code}>/v1/licenses/deactivate</code>. Details:{" "}
+            <Link href="/docs/license-api">License API</Link>.
+          </li>
+        </ol>
+      </Tab>
+      <Tab className="bg-white">
+        <ol className="list-decimal space-y-3 pl-5 text-sm">
+          <li>
+            <CopyButton text={newPrompt} />
+          </li>
+          <li>Paste it into Claude Code, Cursor or Codex in your app&apos;s repository.</li>
+          <li>Check the diff and ship the update.</li>
+        </ol>
+        <details className="mt-4 text-sm">
+          <summary className="cursor-pointer text-zinc-600">Show the prompt</summary>
+          <pre className="mt-2 overflow-x-auto rounded-lg bg-zinc-950 p-4 text-xs leading-5 whitespace-pre-wrap text-zinc-100">{newPrompt}</pre>
+        </details>
+      </Tab>
+    </Tabs>
+  );
 
   const connectStep: Step = {
     title: "Connect Stripe",
@@ -266,7 +323,9 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
     body: t.stripe_api_key ? (
       <>
         <div className="flex flex-wrap items-center gap-4">
-          <p className="text-sm">Connected. Every paid checkout gets a key by email.</p>
+          <p className="text-sm">
+            Connected. Paid checkouts of linked products get a key{process.env.SMTP_URL ? ", emailed to the buyer" : ""}.
+          </p>
           <form action={disconnectStripe}>
             <Submit className="btn-light">Disconnect</Submit>
           </form>
@@ -308,10 +367,13 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
 
   const cols = "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem_7rem_5rem]";
   const linkStep: Step = {
-    title: "Link your products",
+    title: fresh ? "Add your products" : "Link your products",
     done: products.some((p) => p.stripe_ref),
     body: (
       <div className="space-y-2">
+        {products.length > 0 && !products.some((p) => p.stripe_ref) && (
+          <p className="muted">Pick the Stripe product each one is sold as: only linked products get a key at checkout.</p>
+        )}
         {products.length > 0 && (
           <div className={`hidden gap-3 text-xs text-zinc-500 sm:grid ${cols}`}>
             <span>Product</span>
@@ -325,7 +387,13 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
           return (
             <form key={p.id} action={saveProduct} className={`grid items-center gap-3 ${cols}`}>
               <input type="hidden" name="id" value={p.id} />
-              <span className="text-sm font-medium">{name}</span>
+              <span className="text-sm font-medium">
+                {name}
+                <span className="block text-xs font-normal text-zinc-500">
+                  product_id {p.product_id}
+                  {p.variant_id !== p.product_id && ` · variant_id ${p.variant_id}`}
+                </span>
+              </span>
               <StripeProductField options={stripeProducts} value={p.stripe_ref} label={`Stripe product for ${name}`} />
               <input
                 name="activation_limit"
@@ -349,7 +417,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
             </form>
           );
         })}
-        <details className="rounded-lg border border-dashed border-zinc-300 p-3">
+        <details open={products.length === 0} className="rounded-lg border border-dashed border-zinc-300 p-3">
           <summary className="cursor-pointer text-sm font-medium">Add a product</summary>
           <form action={saveProduct} className="mt-3 grid items-end gap-3 sm:grid-cols-3">
             <input name="product_name" aria-label="Product name" required placeholder="Product name" className="input" />
@@ -393,8 +461,45 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
         </p>
       )}
 
-      <Checklist title="Get started" steps={[...(billingEnabled ? [planStep] : []), importStep, checkStep, appStep]} />
-      <Checklist title="Sell new keys with Stripe" steps={[connectStep, linkStep]} />
+      <Checklist
+        title="Get started"
+        aside={
+          <form action={chooseStart} className="flex rounded-lg bg-zinc-100 p-1 text-sm">
+            {(
+              [
+                ["ls", "From Lemon Squeezy"],
+                ["fresh", "Without Lemon Squeezy"],
+              ] as const
+            ).map(([value, label]) => {
+              const on = (value === "fresh") === fresh;
+              return (
+                <button
+                  key={value}
+                  name="start"
+                  value={value}
+                  aria-pressed={on}
+                  className={`rounded-md px-3 py-1 ${on ? "bg-white font-medium shadow-sm" : "text-zinc-600 hover:text-zinc-900"}`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </form>
+        }
+        steps={[
+          ...(billingEnabled ? [planStep] : []),
+          ...(fresh
+            ? [
+                connectStep,
+                linkStep,
+                products.length
+                  ? appStep("Add license checks to your app", newHowTo, "Waiting for the first license check. Test with a key from Issue a key by hand below.")
+                  : { title: "Add license checks to your app", done: false, body: <p className="muted">Add a product first.</p> },
+              ]
+            : [importStep, checkStep, appStep("Update your app", howTo, "Waiting for the first license check from your app.")]),
+        ]}
+      />
+      {!fresh && <Checklist title="Sell new keys with Stripe" steps={[connectStep, linkStep]} />}
 
       {products.length > 0 && (
         <section className="card">

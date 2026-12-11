@@ -15,6 +15,8 @@ the same JSON. Point your client at `https://api.lemonkeys.io` (hosted) or your 
 - **Keys** match case-insensitively and surrounding whitespace is ignored.
 - **CORS** is open (`*`), so browser and Electron apps can call the API directly.
 - **Imported keys** keep their Lemon Squeezy `license_key.id`, instance IDs and `meta` IDs.
+- **Check the product:** the API answers for every seller's keys, as Lemon Squeezy's did, so a key bought for another app
+  validates too. Accept a key only if `meta.product_id` is yours.
 
 ## Activate a license key
 
@@ -84,10 +86,11 @@ curl -X POST https://api.lemonkeys.io/v1/licenses/validate \
   -d "instance_id=47596ad9-a811-4ebf-ac8a-03fc7b6d2a17"
 ```
 
-The response has the same `license_key`, `instance` and `meta` objects as activation, led by `"valid": true`. Check
-`meta.store_id`, `meta.product_id` or `meta.variant_id` against the values your app expects, as the
-[Lemon Squeezy license key guide](https://docs.lemonsqueezy.com/guides/tutorials/license-keys) recommends; they stay the same
-after the migration.
+The response has the same `license_key`, `instance` and `meta` objects as activation, led by `"valid": true`. Before you
+accept the key, check `meta.product_id` (or `meta.store_id` or `meta.variant_id`) against your own values, as the
+[Lemon Squeezy license key guide](https://docs.lemonsqueezy.com/guides/tutorials/license-keys) recommends. Imported keys keep
+their Lemon Squeezy IDs. Products you add in LemonKeys show their `product_id` in the dashboard; it is unique across all
+sellers.
 
 ## Deactivate a license key
 

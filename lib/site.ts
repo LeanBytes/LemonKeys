@@ -11,8 +11,8 @@ export const HEROKU_DEPLOY_URL = `https://www.heroku.com/deploy?template=${SOURC
 // MAINTENANCE=1: a holding page replaces the home page and the site's links. Sign-in, dashboard, docs, legal pages, buyer
 // pages, the License API and webhooks keep working. Read at build time, so switching it needs a redeploy.
 export const MAINTENANCE = process.env.MAINTENANCE === "1";
-export const UPDATED = "2026-11-27";
-export const UPDATED_LABEL = "November 27, 2026";
+export const UPDATED = "2026-12-11";
+export const UPDATED_LABEL = new Date(UPDATED).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
 
 export const SUMMARY =
   "LemonKeys keeps Lemon Squeezy license keys working after Lemon Squeezy shuts down on March 31, 2027. It imports every key and activation in one click, answers the same License API (activate, validate, deactivate) so apps only change the hostname, and issues new keys from Stripe Managed Payments checkouts. Open source (AGPL-3.0), self-hostable, or hosted from €5/month.";
@@ -35,15 +35,45 @@ export const PAGES = [
     title: "License keys for Stripe Managed Payments",
     summary: "Issue license keys from Stripe Managed Payments checkouts, keeping Lemon Squeezy product and variant IDs.",
   },
+  {
+    path: "/license-key-management",
+    title: "License key management for apps sold with Stripe",
+    summary: "License keys for apps that never used Lemon Squeezy: issued at Stripe checkout, activation limits, License API.",
+  },
   { path: "/pricing", title: "Pricing", summary: "Hosted plans by number of keys; self-hosting is free." },
 ] as const;
 
-export function pageMeta(path: string, title: string, description: string): Metadata {
+// Share images, served by app/og/[name]. Social sites cache them by URL: bump SHARE_VERSION after changing one or the design
+// in lib/og.tsx.
+export const SHARE_VERSION = 2;
+export const SHARE_SIZE = { width: 1200, height: 630 };
+export const SHARE = {
+  home: {
+    alt: "LemonKeys: keep your Lemon Squeezy license keys working",
+    headline: "Keep your Lemon Squeezy license keys working",
+    detail: "One-click import · same License API · keys from Stripe Managed Payments",
+  },
+  "license-key-management": {
+    alt: "LemonKeys: license key management for apps you sell with Stripe",
+    headline: "License keys for apps you sell with Stripe",
+    detail: "Keys at checkout · activation limits · open source",
+  },
+};
+export type ShareName = keyof typeof SHARE;
+export const shareImage = (name: ShareName) => ({
+  url: `/og/${name}?v=${SHARE_VERSION}`,
+  ...SHARE_SIZE,
+  type: "image/png",
+  alt: SHARE[name].alt,
+});
+
+// A page's openGraph replaces the layout's, image included, so every page names its share image.
+export function pageMeta(path: string, title: string, description: string, image: ShareName = "home"): Metadata {
   return {
     title,
     description,
     alternates: { canonical: path },
-    openGraph: { title, description, url: path, siteName: "LemonKeys", type: "website", locale: "en_US" },
+    openGraph: { title, description, url: path, siteName: "LemonKeys", type: "website", locale: "en_US", images: shareImage(image) },
     twitter: { card: "summary_large_image", title, description },
   };
 }

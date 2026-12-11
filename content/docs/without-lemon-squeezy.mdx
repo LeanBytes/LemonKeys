@@ -1,0 +1,59 @@
+---
+title: Quickstart without Lemon Squeezy
+description: Sell license keys for a new app with Stripe and hosted LemonKeys. Connect Stripe, add a product, add three License API calls to your app.
+---
+
+For apps that never used Lemon Squeezy. In the dashboard, choose **Without Lemon Squeezy** at the top of **Get started**: the
+checklist then shows these steps.
+
+## 1. Sign in and pick a plan
+
+[Continue with GitHub](/login), or sign up with your email address. Plans are priced by the number of keys you store; see
+[pricing](/pricing).
+
+## 2. Connect Stripe
+
+Create a restricted key with **Create one in Stripe**, paste it and choose **Connect Stripe**. LemonKeys registers a webhook in
+your Stripe account and follows your Checkout Sessions and Payment Links, with or without Stripe Managed Payments.
+[Stripe key issuing](/docs/stripe-key-issuing) has the details.
+
+## 3. Add your products
+
+Under **Add your products**, add one product per thing you sell. Pick the Stripe product it is **Sold on Stripe as**, how many
+devices a key may activate (blank: unlimited) and how many days it stays valid (blank: forever, or until the subscription
+ends). Every paid checkout of a linked product gets a key, emailed to the buyer.
+
+Each product shows its `product_id` under its name. Your app checks it in the next step.
+
+## 4. Add license checks to your app
+
+Your app makes three calls to `https://api.lemonkeys.io`. No API key is needed: the license key is the credential.
+
+1. **Activate** when the user enters a key: `POST /v1/licenses/activate` with `license_key` and `instance_name` (a name for the
+   device). Store the `instance.id` you get back.
+2. **Validate** on later launches: `POST /v1/licenses/validate` with `license_key` and `instance_id`. Accept the key only if
+   `meta.product_id` is your product's: the API answers for every seller's keys, so a key bought for another app validates
+   too.
+3. **Deactivate** when the user signs out: `POST /v1/licenses/deactivate` with both, which frees the device.
+
+```sh
+curl -X POST https://api.lemonkeys.io/v1/licenses/activate \
+  -H "Accept: application/json" \
+  -d "license_key=38b1460a-5104-4067-a91d-77b872934d51" \
+  -d "instance_name=Jane's MacBook"
+```
+
+**My agent does it** in the dashboard copies a prompt for Claude Code, Cursor or Codex with your product IDs filled in. Every
+parameter, response and error: [License API reference](/docs/license-api).
+
+## 5. Test with a key
+
+Issue yourself a key under **Issue a key by hand** and activate it from a debug build. The checklist ticks off the last step
+when the first license check from your app arrives.
+
+To show buyers their key right after payment, set your Checkout or Payment Link success URL as described in
+[show the key after checkout](/docs/stripe-key-issuing#show-the-key-after-checkout).
+
+## 6. Write the key email
+
+Set the sender name, reply-to address, subject and text under **Key email**. [Key emails](/docs/key-emails).

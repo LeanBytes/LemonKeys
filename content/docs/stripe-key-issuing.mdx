@@ -1,14 +1,14 @@
 ---
-title: Issuing license keys from Stripe Managed Payments
-description: Connect your Stripe account so every paid Stripe Managed Payments checkout gets a license key with your Lemon Squeezy product and variant IDs.
+title: Issuing license keys from Stripe
+description: Connect your Stripe account so every paid checkout of a linked product gets a license key, with Stripe Checkout, Payment Links or Stripe Managed Payments. Imported Lemon Squeezy products keep their IDs.
 ---
 
-Stripe Managed Payments handles payment, tax and receipts but doesn't deliver license keys. LemonKeys listens to your Stripe
-checkouts and issues the keys.
+Stripe handles payment, tax and receipts, with or without Managed Payments, but doesn't deliver license keys. LemonKeys
+listens to your Stripe checkouts (Checkout Sessions and Payment Links) and issues the keys.
 
 ## Connect Stripe
 
-1. In the LemonKeys dashboard, under **Sell new keys with Stripe**, choose **Create one in Stripe**. It opens Stripe's
+1. In the LemonKeys dashboard, under **Connect Stripe**, choose **Create one in Stripe**. It opens Stripe's
    [restricted key page](https://dashboard.stripe.com/apikeys/create?name=LemonKeys&permissions%5B0%5D=rak_checkout_session_read&permissions%5B1%5D=rak_webhook_write)
    for a key named LemonKeys. The key needs **Checkout Sessions: Read** and **Webhook Endpoints: Write**.
 2. Create the key, paste it into the dashboard and choose **Connect Stripe**.
@@ -19,10 +19,15 @@ developing), the dashboard also asks for a **Webhook signing secret**: run
 
 ## Link your products
 
-Every Lemon Squeezy variant you imported is a row under **Link your products**. Pick the Stripe product that sells it now in
-**Sold on Stripe as** and choose **Save**. New keys then carry the same store, product and variant IDs as the keys you sold on
-Lemon Squeezy, so your app's `meta.product_id` checks keep passing. Lemon Squeezy's migration tool creates one Stripe product per
-variant.
+Each product is a row under **Link your products** (**Add your products** if you started without Lemon Squeezy). Pick the
+Stripe product that sells it in **Sold on Stripe as** and choose **Save**. Only checkouts of linked products get keys; other
+line items are left alone.
+
+- **Imported from Lemon Squeezy:** every variant is a row. New keys carry the same store, product and variant IDs as the keys
+  you sold on Lemon Squeezy, so your app's `meta.product_id` checks keep passing. Lemon Squeezy's migration tool creates one
+  Stripe product per variant.
+- **Added in LemonKeys:** use **Add a product**. Each product gets its own `product_id`, shown under its name; your app checks
+  it.
 
 Per row you also set **Activations** (blank means unlimited) and **Valid for (days)** (blank means forever, or until the
 subscription ends). If LemonKeys can't list your Stripe products, the field takes a Stripe product (`prod_…`) or price

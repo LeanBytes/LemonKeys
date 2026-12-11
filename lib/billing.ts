@@ -8,6 +8,11 @@ export const PLANS = {
 } as const;
 export type Plan = keyof typeof PLANS;
 export const isPlan = (p: string): p is Plan => p in PLANS;
+export const keysLabel = (n: number) => (n === Infinity ? "unlimited keys" : `${n.toLocaleString("en")} keys`);
+// "€5 for 1,000 keys, €20 for 10,000 keys, €100 for unlimited keys"
+export const PLAN_LINE = Object.values(PLANS)
+  .map((p) => `€${p.eur} for ${keysLabel(p.keys)}`)
+  .join(", ");
 export const GRACE_DAYS = 14;
 
 // No STRIPE_SECRET_KEY means self-hosted: no plans, no limits, no grace periods.

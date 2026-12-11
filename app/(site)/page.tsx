@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { HerokuButton, JsonLd } from "@/components/ui";
-import { PLANS } from "@/lib/billing";
-import { API_BASE, HEROKU_DEPLOY_URL, MAINTENANCE, pageMeta, SITE_URL, SOURCE_URL, SRC, SUMMARY, UPDATED, UPDATED_LABEL } from "@/lib/site";
+import { keysLabel, PLAN_LINE, PLANS } from "@/lib/billing";
+import { API_BASE, HEROKU_DEPLOY_URL, MAINTENANCE, pageMeta, shareImage, SITE_URL, SOURCE_URL, SRC, SUMMARY, UPDATED, UPDATED_LABEL } from "@/lib/site";
 import { Faq } from "./content";
 
 const TITLE = "LemonKeys: keep your Lemon Squeezy license keys working";
@@ -11,10 +11,6 @@ const DESCRIPTION =
 export const metadata = { ...pageMeta("/", TITLE, DESCRIPTION), title: { absolute: TITLE } };
 
 const AGPL = "https://www.gnu.org/licenses/agpl-3.0.html";
-const keysLabel = (n: number) => (n === Infinity ? "unlimited keys" : `${n.toLocaleString("en")} keys`);
-const PLAN_LINE = Object.values(PLANS)
-  .map((p) => `€${p.eur} for ${keysLabel(p.keys)}`)
-  .join(", ");
 
 // The hero choice: self-hosting first, hosted highlighted. Each card states who runs updates and backups.
 const CHOICES: { id: string; title: string; price: string; note: React.ReactNode; points: string[]; buttons: string[][] }[] = [
@@ -60,7 +56,7 @@ const STEPS = [
   ],
   [
     "Keep selling with Stripe",
-    "Connect your Stripe Managed Payments account. Every paid checkout gets a key with the product and variant IDs your app already checks, emailed to the buyer.",
+    "Connect your Stripe Managed Payments account and link each product. Every paid checkout of a linked product gets a key with the product and variant IDs your app already checks, emailed to the buyer.",
   ],
 ];
 
@@ -137,7 +133,7 @@ const SCHEMA = {
       dateModified: UPDATED,
       isPartOf: { "@id": `${SITE_URL}/#website` },
       about: { "@id": `${SITE_URL}/#software` },
-      primaryImageOfPage: `${SITE_URL}/opengraph-image`,
+      primaryImageOfPage: SITE_URL + shareImage("home").url,
     },
     {
       "@type": "SoftwareApplication",
@@ -275,6 +271,11 @@ export default function Home() {
           LemonKeys is an open-source license key server that implements the Lemon Squeezy License API. It imports your Lemon Squeezy
           license keys and activations, answers activate, validate and deactivate calls with the same JSON, and issues new keys for
           Stripe Managed Payments checkouts. Run it yourself for free, or use the hosted service from €{PLANS.starter.eur} a month.
+          Not on Lemon Squeezy? It also issues keys for new apps:{" "}
+          <Link href="/license-key-management" className="underline">
+            license key management for apps you sell with Stripe
+          </Link>
+          .
         </p>
         <p className="muted mt-2">
           Updated <time dateTime={UPDATED}>{UPDATED_LABEL}</time>

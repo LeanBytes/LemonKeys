@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { SITE_URL, SUMMARY } from "@/lib/site";
+import { shareImage, SITE_URL, SUMMARY } from "@/lib/site";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   title: { default: "LemonKeys", template: "%s | LemonKeys" },
   description: SUMMARY,
   applicationName: "LemonKeys",
+  openGraph: { images: shareImage("home") }, // pages without pageMeta(), such as sign-in
   // Allow full-size image previews and unlimited snippets in search results.
   robots: {
     index: true,

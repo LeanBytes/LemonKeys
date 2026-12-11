@@ -25,7 +25,17 @@ export default async function Claim({ params, searchParams }: PageProps<"/claim/
       {result.pending ? (
         <p className="mt-6">Your payment is still processing. We&apos;ll email your license key as soon as it clears.</p>
       ) : result.keys.length === 0 ? (
-        <p className="mt-6">Your license key is on its way by email.</p>
+        // Nothing in the purchase is linked to a LemonKeys product, so no key will follow by email either.
+        <p className="mt-6">
+          We couldn&apos;t find a license key for this purchase.{" "}
+          {t.support_email ? (
+            <>
+              Please write to <a href={`mailto:${t.support_email}`}>{t.support_email}</a>.
+            </>
+          ) : (
+            "Please contact the seller."
+          )}
+        </p>
       ) : (
         <ul className="mt-6 space-y-4">
           {result.keys.map((k) => (
@@ -36,7 +46,7 @@ export default async function Claim({ params, searchParams }: PageProps<"/claim/
               </p>
               <p className="mt-2 break-all rounded-lg bg-zinc-100 p-3 font-mono text-lg select-all">{k.key}</p>
               <p className="muted mt-2">
-                Activations: {k.activation_limit ?? "unlimited"}. A copy is in your inbox ({k.customer_email}).
+                Activations: {k.activation_limit ?? "unlimited"}.{k.emailed_at && ` A copy is in your inbox (${k.customer_email}).`}
               </p>
             </li>
           ))}
