@@ -1,11 +1,12 @@
 ---
 title: LemonKeys documentation
-description: Install, configure and use LemonKeys, the open-source license key server that answers the Lemon Squeezy License API.
+description: Install, configure and use LemonKeys, the open-source license key server that answers the Lemon Squeezy License API and issues keys from Stripe checkouts.
 ---
 
 LemonKeys keeps Lemon Squeezy license keys working after Lemon Squeezy shuts down on March 31, 2027. It imports your keys and
 activations, answers the same License API (`activate`, `validate`, `deactivate`) with the same JSON, and issues new keys from
-Stripe Managed Payments checkouts.
+Stripe Managed Payments checkouts. Apps that never used Lemon Squeezy use it too: keys from your Stripe checkouts, checked
+with the same three calls.
 
 ## Two ways to run it
 
@@ -21,9 +22,10 @@ Both editions run the same code and answer the same License API.
 
 <Cards>
   <Card title="Hosted quickstart" href="/docs/hosted" description="Move your Lemon Squeezy keys to lemonkeys.io in a few minutes." />
+  <Card title="Quickstart without Lemon Squeezy" href="/docs/without-lemon-squeezy" description="Sell license keys for a new app with Stripe." />
   <Card title="Self-hosting" href="/docs/self-hosting" description="Run LemonKeys with Docker Compose, or deploy it to Heroku in one click." />
   <Card title="License API" href="/docs/license-api" description="Endpoints, parameters, responses and errors." />
-  <Card title="Stripe key issuing" href="/docs/stripe-key-issuing" description="Issue keys for Stripe Managed Payments checkouts." />
+  <Card title="Stripe key issuing" href="/docs/stripe-key-issuing" description="Issue keys for Stripe checkouts, Managed Payments included." />
 </Cards>
 
 Every page is also available as plain Markdown for AI assistants: add `.md` to its URL, or read all docs at once in

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Flash, Logo, one } from "@/components/ui";
-import { currentUser, githubSignInEnabled, hosted, ownerPasswordProblem, signInOwner, supabase } from "@/lib/auth";
+import { authSettings, currentUser, hosted, ownerPasswordProblem, signInOwner, SIGNUPS_CLOSED, supabase } from "@/lib/auth";
 
 export const metadata = { title: "Sign in", robots: { index: false } };
 
@@ -44,7 +44,7 @@ async function signUp(fd: FormData) {
     password: field(fd, "password"),
     options: { emailRedirectTo: `${process.env.APP_URL ?? "http://localhost:3000"}/auth/callback` },
   });
-  if (error) back(`Error: ${error.message}`);
+  if (error) back(error.code === "signup_disabled" ? SIGNUPS_CLOSED : `Error: ${error.message}`);
   if (!data.session) back("Almost done: confirm your email address with the link we just sent you.");
   redirect("/dashboard");
 }
@@ -80,24 +80,31 @@ export default async function Login({ searchParams }: PageProps<"/login">) {
     );
   }
 
-  const forms: [string, (fd: FormData) => Promise<void>, string, string][] = [
-    ["Sign in", signIn, "current-password", "Sign in"],
-    ["Create an account", signUp, "new-password", "Create account"],
-  ];
-  const github = await githubSignInEnabled();
+  const { github, signups } = await authSettings();
+  const forms: [string, (fd: FormData) => Promise<void>, string, string][] = [["Sign in", signIn, "current-password", "Sign in"]];
+  if (signups) forms.push(["Create an account", signUp, "new-password", "Create account"]);
   return (
     <main className="mx-auto max-w-3xl px-6 py-16">
       <Logo />
       <div className="mt-10">
         <Flash msg={msg} />
       </div>
+      {!signups && (
+        <p className="mb-8 rounded-lg bg-lemon-50 px-4 py-3 text-sm ring-1 ring-lemon-200">
+          LemonKeys isn&apos;t open for new accounts yet. Existing accounts sign in below. Need it now?{" "}
+          <Link href="/docs/self-hosting" className="underline">
+            Self-host it for free
+          </Link>
+          .
+        </p>
+      )}
       {github && (
         <form action={githubSignIn} className="mb-8">
           <button className="btn w-full">Continue with GitHub</button>
           <p className="muted mt-6 text-center">or with email</p>
         </form>
       )}
-      <div className="grid gap-6 sm:grid-cols-2">
+      <div className={`grid gap-6 ${signups ? "sm:grid-cols-2" : "max-w-md"}`}>
         {forms.map(([title, action, autoComplete, cta]) => (
           <form key={title} action={action} className="card space-y-3">
             <h1 className="text-lg font-semibold">{title}</h1>

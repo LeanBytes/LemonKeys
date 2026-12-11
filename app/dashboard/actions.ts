@@ -168,11 +168,13 @@ export async function saveProduct(fd: FormData) {
     const name = str(fd, "product_name", 200);
     if (!name) throw new Error("Product name is required.");
     await assertRoom(t.id, 0);
-    // New products get their own id as product/variant id, and the store id of imported products.
+    // Apps tell sellers apart by these IDs (keys are looked up across all sellers), so they must be unique across LemonKeys.
+    // New products count from 10^9 + their row id: Lemon Squeezy's IDs, kept on import, are far below that and stop growing
+    // with its shutdown. The store ID is the seller's existing one, or for a first product its own number.
     await q(
       `insert into products (id, tenant_id, activation_limit, expires_after_days, stripe_ref, product_name, variant_name, store_id, product_id, variant_id)
        select n, $1::text, $2::int, $3::int, $4::text, $5::text, $6::text,
-         coalesce((select max(store_id) from products where tenant_id = $1), 0), n, n
+         coalesce((select max(store_id) from products where tenant_id = $1), 1000000000 + n), 1000000000 + n, 1000000000 + n
        from (select nextval(pg_get_serial_sequence('products', 'id')) as n) s`,
       [...values, name, str(fd, "variant_name", 200) || "Default"],
     );

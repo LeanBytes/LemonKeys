@@ -26,11 +26,15 @@ When self-hosting, the dashboard fills in your own domain instead of `api.lemonk
 1. Finds your License API calls, including base-URL constants and config.
 2. Switches only the host. Paths, parameters and response handling stay as they are, because the API is identical.
 3. Lists other Lemon Squeezy calls (checkout, webhooks) without touching them.
-4. Checks the new host with a made-up license key, which must come back as `license_key not found.` That proves the host
+4. Checks that your app compares `meta.store_id`, `meta.product_id` or `meta.variant_id` with its own values, and tells you if
+   it doesn't: without that check, keys of other apps pass too.
+5. Checks the new host with a made-up license key, which must come back as `license_key not found.` That proves the host
    answers like Lemon Squeezy without using a real key.
-5. Runs your tests and shows you the diff.
+6. Runs your tests and shows you the diff.
 
-Review the diff and ship the update. The **Update your app** step in the dashboard ticks itself off when the first license check
+Review the diff and ship the update. Apps that never used Lemon Squeezy get a different prompt under **Without Lemon Squeezy**
+in the dashboard: it adds the three calls and the product check. See the
+[quickstart without Lemon Squeezy](/docs/without-lemon-squeezy). The **Update your app** step in the dashboard ticks itself off when the first license check
 from your app reaches LemonKeys.
 
 ## Why the prompt contains no secrets

@@ -7,6 +7,8 @@ import { redirect } from "next/navigation";
 import { q } from "./db";
 
 export const hosted = !!process.env.SUPABASE_URL;
+// Supabase Auth refuses new accounts with the error code signup_disabled while sign-ups are off.
+export const SIGNUPS_CLOSED = "Error: LemonKeys isn't taking new sign-ups yet. Please check back soon.";
 const OWNER_ID = "owner";
 const OWNER_COOKIE = "lk_owner";
 const OWNER_SESSION_DAYS = 30;
@@ -68,21 +70,25 @@ export async function signInOwner(password: string) {
   });
 }
 
-// Whether the Supabase project has GitHub sign-in switched on (asked once every 5 minutes).
-let github: { at: number; enabled: boolean } | null = null;
-export async function githubSignInEnabled() {
-  if (!hosted) return false;
-  if (github && Date.now() - github.at < 300_000) return github.enabled;
-  let enabled = false;
+// The Supabase project's GitHub sign-in and sign-up switches, asked once every 5 minutes. Unreachable: GitHub off, sign-ups
+// open, so the page offers what certainly exists and Supabase still refuses closed sign-ups.
+let settings: { at: number; github: boolean; signups: boolean } | null = null;
+export async function authSettings() {
+  if (!hosted) return { github: false, signups: false };
+  if (settings && Date.now() - settings.at < 300_000) return settings;
+  let github = false;
+  let signups = true;
   try {
     const res = await fetch(`${process.env.SUPABASE_URL}/auth/v1/settings`, {
       headers: { apikey: process.env.SUPABASE_PUBLISHABLE_KEY! },
       signal: AbortSignal.timeout(3000),
     });
-    enabled = (await res.json()).external?.github === true;
+    const json = await res.json();
+    github = json.external?.github === true;
+    signups = json.disable_signup !== true;
   } catch {}
-  github = { at: Date.now(), enabled };
-  return enabled;
+  settings = { at: Date.now(), github, signups };
+  return settings;
 }
 
 export async function signOut() {
