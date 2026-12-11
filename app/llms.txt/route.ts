@@ -1,5 +1,6 @@
 // https://llmstxt.org: a plain-text map of the site for AI assistants.
 import { source } from "@/lib/docs";
+import { PLANS, TRIAL_DAYS } from "@/lib/billing";
 import { API_BASE, PAGES, SITE_URL, SOURCE_URL, SUMMARY } from "@/lib/site";
 
 export const dynamic = "force-static";
@@ -17,7 +18,7 @@ export function GET() {
 - New keys are issued from Stripe Managed Payments checkouts (checkout.session.completed) with the original Lemon Squeezy product and variant IDs.
 - Apps that never used Lemon Squeezy work too: connect Stripe (Checkout or Payment Links, with or without Managed Payments), add products linked to Stripe products, and call the License API: ${SITE_URL}/license-key-management
 - Keys are looked up across all sellers, as on Lemon Squeezy: apps must check meta.product_id (or meta.store_id) against their own IDs.
-- Two ways to run it, same code and API: hosted by LemonKeys (from €5/month, no servers to run) or self-hosted for free (AGPL-3.0, Docker + Postgres, you run updates and backups).
+- Two ways to run it, same code and API: hosted by LemonKeys (${TRIAL_DAYS}-day free trial, then from €${PLANS.starter.eur}/month by valid keys, no servers to run) or self-hosted for free (AGPL-3.0, Docker + Postgres, you run updates and backups).
 - Self-hosting: one-click "Deploy to Heroku" (Basic dyno + Heroku Postgres Essential-0, about $12/month) or Docker Compose. One 324 MB image; the app uses about 100 MB RAM and answers its first license check about 1.3 s after a cold start (measured November 2026).
 - Pricing: ${SITE_URL}/pricing.md. Source code (AGPL-3.0): ${SOURCE_URL}
 

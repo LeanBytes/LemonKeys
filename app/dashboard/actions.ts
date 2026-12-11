@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { requireTenant, signOut as endSession, type Tenant } from "@/lib/auth";
-import { assertRoom, checkoutUrl, isPlan, portalUrl, refreshStanding } from "@/lib/billing";
+import { assertPlan, checkoutUrl, isPlan, portalUrl, refreshStanding } from "@/lib/billing";
 import { q } from "@/lib/db";
 import {
   connectStripe,
@@ -133,7 +133,7 @@ export async function deleteAllData(fd: FormData) {
 export async function connectStripeAccount(fd: FormData) {
   const t = await requireTenant();
   await act("/dashboard", async () => {
-    await assertRoom(t.id, 0);
+    await assertPlan(t.id);
     const apiKey = str(fd, "api_key", 300);
     if (!/^(sk|rk)_(live|test)_\w+$/.test(apiKey)) throw new Error("Paste a Stripe restricted key (rk_…) or secret key (sk_…).");
     const secret = str(fd, "webhook_secret", 300);
@@ -167,7 +167,7 @@ export async function saveProduct(fd: FormData) {
     }
     const name = str(fd, "product_name", 200);
     if (!name) throw new Error("Product name is required.");
-    await assertRoom(t.id, 0);
+    await assertPlan(t.id);
     // Apps tell sellers apart by these IDs (keys are looked up across all sellers), so they must be unique across LemonKeys.
     // New products count from 10^9 + their row id: Lemon Squeezy's IDs, kept on import, are far below that and stop growing
     // with its shutdown. The store ID is the seller's existing one, or for a first product its own number.
@@ -189,7 +189,7 @@ export async function issueManualKey(fd: FormData) {
     if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error("Enter the buyer's email address.");
     const [p] = await q<Product>("select * from products where tenant_id = $1 and id = $2", [t.id, Number(str(fd, "product"))]);
     if (!p) throw new Error("Pick a product.");
-    await assertRoom(t.id, 1);
+    await assertPlan(t.id);
     const [k] = await issueKey(p, { name: str(fd, "name", 200), email, source: "manual" });
     await refreshStanding(t.id);
     if (!fd.get("send")) return `Issued ${k.key} for ${email}.`;

@@ -63,7 +63,7 @@ DATABASE_URL=postgres://postgres:postgres@localhost:54339/postgres npm test   # 
 | `lib/lemonsqueezy.ts`, `app/api/webhooks/lemonsqueezy/`     | Import, re-sync and Lemon Squeezy webhooks                 |
 | `lib/issuing.ts`, `app/api/webhooks/stripe/`, `app/claim/`  | Keys from the seller's Stripe checkouts, key emails        |
 | `lib/auth.ts`, `proxy.ts`, `app/auth/callback/`             | Supabase Auth (hosted) or the owner password (self-hosted) |
-| `lib/billing.ts`, `app/api/webhooks/billing/`               | Hosted plans, key limits, 14-day grace period              |
+| `lib/billing.ts`, `app/api/webhooks/billing/`               | Hosted plans, trial, grace period, moving up a plan        |
 | `app/dashboard/`                                            | Seller dashboard (server actions, no client JavaScript)    |
 | `app/(site)/`, `content/docs/`                              | Website and these docs                                     |
 | `db/migrations/`                                            | SQL migrations, applied by `scripts/migrate.mjs` on start  |

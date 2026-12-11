@@ -4,19 +4,23 @@ import Stripe from "stripe";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 const PLANS = [
-  ["starter", "LemonKeys Starter", 500, "Up to 1,000 license keys"],
-  ["growth", "LemonKeys Growth", 2000, "Up to 10,000 license keys"],
-  ["scale", "LemonKeys Scale", 10000, "Unlimited license keys"],
+  ["starter", "LemonKeys Starter", 900, "Up to 1,000 valid license keys"],
+  ["growth", "LemonKeys Growth", 2900, "Up to 10,000 valid license keys"],
+  ["scale", "LemonKeys Scale", 9900, "Up to 50,000 valid license keys"],
 ];
 
 for (const [id, name, cents, description] of PLANS) {
   const lookup_key = `lemonkeys_${id}`;
-  if ((await stripe.prices.list({ lookup_keys: [lookup_key], limit: 1 })).data.length) {
+  const [old] = (await stripe.prices.list({ lookup_keys: [lookup_key], limit: 1 })).data;
+  if (old?.unit_amount === cents) {
     console.log(`${lookup_key} exists`);
     continue;
   }
+  // An old amount: a new price on the same product takes over the lookup key, and the old one is archived.
   // txcd_10103001 = SaaS, business use: eligible for Managed Payments
-  const product = await stripe.products.create({ name, description, tax_code: "txcd_10103001" });
+  const product = old
+    ? await stripe.products.update(old.product, { name, description })
+    : await stripe.products.create({ name, description, tax_code: "txcd_10103001" });
   await stripe.prices.create({
     product: product.id,
     currency: "eur",
@@ -24,8 +28,10 @@ for (const [id, name, cents, description] of PLANS) {
     recurring: { interval: "month" },
     tax_behavior: "exclusive",
     lookup_key,
+    transfer_lookup_key: !!old,
   });
-  console.log(`created ${lookup_key}`);
+  if (old) await stripe.prices.update(old.id, { active: false });
+  console.log(`${old ? "updated" : "created"} ${lookup_key}`);
 }
 
 console.log(`

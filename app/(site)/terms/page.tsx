@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { hosted } from "@/lib/auth";
 import Link from "next/link";
-import { GRACE_DAYS } from "@/lib/billing";
+import { GRACE_DAYS, PLANS, TRIAL_DAYS } from "@/lib/billing";
 import { pageMeta, SOURCE_URL } from "@/lib/site";
 import { Legal } from "../content";
 
@@ -10,7 +10,7 @@ export const metadata = pageMeta("/terms", "Terms of service", "The terms for us
 export default function Terms() {
   if (!hosted) notFound(); // LeanBytes' texts belong to lemonkeys.io, not to self-hosted instances
   return (
-    <Legal title="Terms of service" effective="December 9, 2026">
+    <Legal title="Terms of service" effective="December 11, 2026">
       <h2>1. Who we are</h2>
       <p>
         LeanBytes UG (haftungsbeschränkt), Sindelfingen, Germany. Represented by Stephan Arenswald. Registered at the Amtsgericht
@@ -56,14 +56,19 @@ export default function Terms() {
         have paid for. Paid months are not refunded, unless we failed to provide the service or the law requires a refund.
       </p>
 
-      <h2>6. Limits and the grace period</h2>
+      <h2>6. Trial, limits and the grace period</h2>
       <p>
-        Importing keys and issuing new keys need an active plan with room for them. Keys that arrive through Lemon Squeezy webhooks
-        and Stripe checkouts are always stored, so no buyer loses a key.
+        New accounts can use LemonKeys free for {TRIAL_DAYS} days. After that, importing keys and creating keys or products need an
+        active plan. Keys that arrive through Lemon Squeezy webhooks and Stripe checkouts are always stored, so no buyer loses a key.
       </p>
       <p>
-        If your plan ends, is not paid, or your keys exceed its limit, your keys keep validating for {GRACE_DAYS} days. After that,
-        license checks for your keys fail until you choose a plan with room for them.
+        Plans are priced by valid keys: keys that can still be activated or validated. If your valid keys exceed your plan, we move
+        you to the smallest plan that holds them and tell you by email; its price applies from your next renewal. Above{" "}
+        {PLANS.scale.keys.toLocaleString("en")} valid keys we agree on a price with you, and your keys keep validating meanwhile.
+      </p>
+      <p>
+        If your plan ends or is not paid, or your trial ends without a plan, your keys keep validating for {GRACE_DAYS} days. After
+        that, license checks for your keys fail until you choose a plan.
       </p>
 
       <h2>7. Your data</h2>

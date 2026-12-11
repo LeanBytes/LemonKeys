@@ -7,10 +7,11 @@ import { CopyButton } from "@/components/copy-button";
 import { Submit } from "@/components/submit";
 import { day, Ext, Flash, one } from "@/components/ui";
 import { hosted, requireTenant } from "@/lib/auth";
-import { billingEnabled, capOf, isPlan, keysLabel, PLANS } from "@/lib/billing";
+import { billingEnabled, capOf, fittingPlan, isPlan, keysLabel, type Plan, PLANS, trialEnds, VALID_KEY } from "@/lib/billing";
 import { q } from "@/lib/db";
 import { DEFAULT_BODY, DEFAULT_SUBJECT, EMAIL_PLACEHOLDERS, tenantStripe, type Product } from "@/lib/issuing";
 import { appPrompt, newAppPrompt, productIds } from "@/lib/prompts";
+import { CONTACT_EMAIL } from "@/lib/site";
 import {
   connectStripeAccount,
   deleteAllData,
@@ -59,6 +60,15 @@ async function chooseStart(fd: FormData) {
 }
 
 type Step = { title: string; done: boolean; body: ReactNode };
+
+function CustomPrice() {
+  return (
+    <p className="muted mt-2">
+      More than {keysLabel(PLANS.scale.keys)}: your keys keep working. Write to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>{" "}
+      for a price.
+    </p>
+  );
+}
 
 function Checklist({ title, aside, steps }: { title: string; aside?: ReactNode; steps: Step[] }) {
   return (
@@ -115,7 +125,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
   const msg = one((await searchParams).msg);
   const appUrl = process.env.APP_URL ?? "http://localhost:3000";
   const [c] = await q(
-    `select count(*)::int keys, count(*) filter (where source = 'lemonsqueezy')::int imported,
+    `select count(*)::int keys, count(*) filter (where source = 'lemonsqueezy')::int imported, count(*) filter (where ${VALID_KEY})::int valid,
        (select count(*)::int from instances i join license_keys k on k.id = i.license_key_id where k.tenant_id = $1) activations
      from license_keys where tenant_id = $1`,
     [t.id],
@@ -128,7 +138,10 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
       .then((r) => r.data.map(({ id, name }) => ({ id, name })))
       .catch(() => null)) ?? null;
   const cap = capOf(t);
+  const trial = billingEnabled && cap === 0 && trialEnds(t) > new Date();
   const paused = t.grace_ends_at && t.grace_ends_at < new Date();
+  // Plans that hold the seller's valid keys; above the largest, Scale plus a custom price.
+  const fitting = (Object.keys(PLANS) as Plan[]).filter((p) => PLANS[p].keys >= c.valid);
   const apiBase = hosted ? "https://api.lemonkeys.io" : appUrl;
   const prompt = appPrompt(apiBase);
   // Without a pick, sellers with Lemon Squeezy data or no data yet see the Lemon Squeezy steps.
@@ -142,8 +155,9 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
     body:
       cap === 0 ? (
         <>
+          {trial && <p className="muted mb-3">Free until {day(trialEnds(t))}. Pick a plan before then.</p>}
           <div className="grid gap-3 sm:grid-cols-3">
-            {Object.entries(PLANS).map(([id, p]) => (
+            {(fitting.length ? fitting : (["scale"] as const)).map((id) => [id, PLANS[id]] as const).map(([id, p]) => (
               <form key={id} action={startCheckout}>
                 <input type="hidden" name="plan" value={id} />
                 <Submit className="btn-light h-auto w-full flex-col py-4 whitespace-normal">
@@ -156,12 +170,14 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
             ))}
           </div>
           <p className="muted mt-2">Monthly, cancel any time. Prices exclude VAT.</p>
+          {!fittingPlan(c.valid) && <CustomPrice />}
         </>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="text-sm">
-            {isPlan(t.plan) ? PLANS[t.plan].name : t.plan}: {c.keys.toLocaleString("en")} of {keysLabel(cap)} used
+            {isPlan(t.plan) ? PLANS[t.plan].name : t.plan}: {c.valid.toLocaleString("en")} of {keysLabel(cap)}
           </p>
+          {!fittingPlan(c.valid) && <CustomPrice />}
           <form action={openBillingPortal}>
             <Submit className="btn-light">Change plan or billing</Submit>
           </form>
@@ -173,7 +189,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
     title: "Import from Lemon Squeezy",
     done: c.imported > 0 || t.ls_synced_at !== null,
     body:
-      billingEnabled && cap === 0 ? (
+      billingEnabled && cap === 0 && !trial ? (
         <p className="muted">Pick a plan first.</p>
       ) : t.ls_api_key ? (
         <>
@@ -453,11 +469,14 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
         </p>
       )}
 
-      {billingEnabled && t.grace_ends_at && c.keys > 0 && (
+      {trial && (
+        <p className="rounded-lg bg-zinc-100 px-4 py-3 text-sm">Free trial until {day(trialEnds(t))}. Pick a plan under Get started.</p>
+      )}
+      {billingEnabled && !trial && cap === 0 && t.grace_ends_at && c.valid > 0 && (
         <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
           {paused
-            ? "License checks are paused: your plan is inactive or over its limit. Pick or upgrade a plan to resume them."
-            : `Your plan is inactive or over its limit. License checks stop on ${day(t.grace_ends_at)}.`}
+            ? "License checks for your keys are paused. Pick a plan to resume them."
+            : `No paid plan: license checks for your keys stop on ${day(t.grace_ends_at)}.`}
         </p>
       )}
 
@@ -487,7 +506,6 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
           </form>
         }
         steps={[
-          ...(billingEnabled ? [planStep] : []),
           ...(fresh
             ? [
                 connectStep,
@@ -497,6 +515,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
                   : { title: "Add license checks to your app", done: false, body: <p className="muted">Add a product first.</p> },
               ]
             : [importStep, checkStep, appStep("Update your app", howTo, "Waiting for the first license check from your app.")]),
+          ...(billingEnabled ? [planStep] : []),
         ]}
       />
       {!fresh && <Checklist title="Sell new keys with Stripe" steps={[connectStep, linkStep]} />}
