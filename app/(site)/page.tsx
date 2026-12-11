@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { HerokuButton, JsonLd } from "@/components/ui";
-import { keysLabel, PLAN_LINE, PLANS } from "@/lib/billing";
+import { GRACE_DAYS, keysLabel, PLAN_LINE, PLANS, TRIAL_DAYS } from "@/lib/billing";
 import { API_BASE, HEROKU_DEPLOY_URL, MAINTENANCE, pageMeta, shareImage, SITE_URL, SOURCE_URL, SRC, SUMMARY, UPDATED, UPDATED_LABEL } from "@/lib/site";
 import { Faq } from "./content";
 
 const TITLE = "LemonKeys: keep your Lemon Squeezy license keys working";
 const DESCRIPTION =
-  "Lemon Squeezy shuts down March 31, 2027. Import every license key and activation in one click and change one hostname. Hosted from €5/month, or self-host free.";
+  `Lemon Squeezy shuts down March 31, 2027. Import every license key and activation in one click and change one hostname. Hosted from €${PLANS.starter.eur}/month, or self-host free.`;
 
 export const metadata = { ...pageMeta("/", TITLE, DESCRIPTION), title: { absolute: TITLE } };
 
@@ -36,7 +36,7 @@ const CHOICES: { id: string; title: string; price: string; note: React.ReactNode
     id: "hosted",
     title: "Hosted by us",
     price: `From €${PLANS.starter.eur}/month`,
-    note: `${PLAN_LINE}, per month.`,
+    note: `Free for ${TRIAL_DAYS} days, then ${PLAN_LINE}, per month.`,
     points: ["Import and go live in minutes", `Your app calls ${API_BASE.replace("https://", "")}`, "We handle hosting, updates and backups"],
     buttons: [
       ["/login", "Import your keys", "btn-lemon"],
@@ -92,7 +92,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "Is LemonKeys free?",
-    `The self-hosted version is free and open source under the AGPL-3.0, with every feature and no limit on keys. The hosted version costs ${PLAN_LINE}, per month.`,
+    `The self-hosted version is free and open source under the AGPL-3.0, with every feature and no limit on keys. The hosted version is free for ${TRIAL_DAYS} days, then costs ${PLAN_LINE}, per month.`,
   ],
   [
     "Should I use hosted or self-hosted LemonKeys?",
@@ -112,7 +112,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "What happens if I stop paying or go over my plan?",
-    "You get a 14-day grace period with a warning in the dashboard. After that, the License API rejects that account's keys until the plan is active again or upgraded. You can also move to the free self-hosted version at any time.",
+    `Going over your plan never stops your keys: your plan moves up to the one that fits, billed from your next renewal. If you stop paying, your keys keep validating for ${GRACE_DAYS} days, with a warning by email and in the dashboard. After that, the License API rejects them until a plan is active again. You can also move to the free self-hosted version at any time.`,
   ],
   [
     "Is LemonKeys affiliated with Lemon Squeezy or Stripe?",

@@ -122,6 +122,7 @@ export type Tenant = {
   email_body: string | null;
   api_seen_at: Date | null;
   key_checked_at: Date | null;
+  created_at: Date;
 };
 
 export async function requireTenant(): Promise<Tenant> {
@@ -132,5 +133,6 @@ export async function requireTenant(): Promise<Tenant> {
      select * from ins union all select * from tenants where id = $1 limit 1`,
     [user.id],
   );
+  if (user.email && t.email !== user.email) await q("update tenants set email = $2 where id = $1", [user.id, user.email]);
   return { ...t, email: user.email };
 }

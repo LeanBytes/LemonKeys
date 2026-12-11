@@ -13,7 +13,7 @@ export const metadata = pageMeta(
 export default function Privacy() {
   if (!hosted) notFound(); // LeanBytes' texts belong to lemonkeys.io, not to self-hosted instances
   return (
-    <Legal title="Privacy policy" effective="December 9, 2026">
+    <Legal title="Privacy policy" effective="December 11, 2026">
       <h2>1. Who we are</h2>
       <p>
         LeanBytes UG (haftungsbeschränkt), Sindelfingen, Germany, runs LemonKeys at lemonkeys.io. Represented by Stephan Arenswald.{" "}
@@ -58,8 +58,8 @@ export default function Privacy() {
         never your card or bank details.
       </p>
       <p>
-        <strong>Email.</strong> We email you about your account, for example to confirm your address or reset your password, and
-        send test emails when you ask for them.
+        <strong>Email.</strong> We email you about your account, for example to confirm your address, reset your password, or
+        before license checks for your keys would stop, and send test emails when you ask for them.
       </p>
       <p>
         <strong>How long.</strong> While your account exists. When it is closed, we delete your account and your keys within 30

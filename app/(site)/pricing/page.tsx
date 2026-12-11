@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { GRACE_DAYS, PLANS } from "@/lib/billing";
-import { pageMeta } from "@/lib/site";
+import { GRACE_DAYS, PLANS, TRIAL_DAYS } from "@/lib/billing";
+import { CONTACT_EMAIL, pageMeta } from "@/lib/site";
 import { Article, Faq } from "../content";
 
-const TITLE = "LemonKeys pricing: from €5/month, or free to self-host";
-const LEAD =
-  "Hosted plans are priced by the number of license keys you store: €5/month up to 1,000 keys, €20/month up to 10,000 keys, €100/month unlimited. Every plan includes the one-click Lemon Squeezy import, the compatible License API, webhooks and Stripe key issuing. Self-hosting is free.";
+const [starter, growth, scale] = Object.values(PLANS);
+const n = (keys: number) => keys.toLocaleString("en");
+
+const TITLE = `LemonKeys pricing: from €${starter.eur}/month, or free to self-host`;
+const LEAD = `Hosted plans are priced by valid license keys, the keys that can still be activated or validated: €${starter.eur}/month up to ${n(starter.keys)}, €${growth.eur}/month up to ${n(growth.keys)}, €${scale.eur}/month up to ${n(scale.keys)}. Expired and disabled keys are stored free. Every plan includes the one-click Lemon Squeezy import, the compatible License API, webhooks and Stripe key issuing. Try it free for ${TRIAL_DAYS} days; self-hosting is free.`;
 
 export const metadata = pageMeta("/pricing", TITLE, LEAD);
 
@@ -17,7 +19,7 @@ export default function Pricing() {
           <tr>
             <th>Plan</th>
             <th>Price</th>
-            <th>License keys</th>
+            <th>Valid license keys</th>
           </tr>
         </thead>
         <tbody>
@@ -25,9 +27,16 @@ export default function Pricing() {
             <tr key={p.name}>
               <td>{p.name}</td>
               <td>€{p.eur} per month</td>
-              <td>{p.keys === Infinity ? "Unlimited" : `Up to ${p.keys.toLocaleString("en")}`}</td>
+              <td>Up to {n(p.keys)}</td>
             </tr>
           ))}
+          <tr>
+            <td>Custom</td>
+            <td>
+              <a href={`mailto:${CONTACT_EMAIL}`}>Ask us</a>
+            </td>
+            <td>More than {n(scale.keys)}</td>
+          </tr>
           <tr>
             <td>Self-hosted</td>
             <td>Free</td>
@@ -55,19 +64,19 @@ export default function Pricing() {
         items={[
           [
             "What counts as a license key?",
-            "Every key stored in your account, whatever its status: active, inactive, expired or disabled. Activations and API calls are not counted.",
+            "Valid keys: keys that can still be activated or validated. Expired and disabled keys stay in your account for free, and activations and API calls are not counted.",
           ],
           [
             "Is there a free trial?",
-            "No. Hosted plans start at €5 per month. If you want to try LemonKeys for free, run the open-source version on your own machine with Docker.",
+            `Yes, ${TRIAL_DAYS} days, without a card. Import your keys, compare them with Lemon Squeezy and test the License API, then pick the plan that fits. Self-hosting stays free.`,
           ],
           [
             "What happens when I go over my plan's key limit?",
-            `New keys from Lemon Squeezy webhooks and Stripe checkouts are always stored, so no buyer loses a key. You get ${GRACE_DAYS} days to upgrade; after that, the License API rejects your keys until you do.`,
+            `Nothing stops. New keys from Lemon Squeezy webhooks and Stripe checkouts are always stored, and every key keeps validating. Your plan moves up to the one that holds your keys, billed from your next renewal, and we email you about it. Above ${n(scale.keys)} valid keys we agree on a price with you.`,
           ],
           [
-            "What happens if I cancel?",
-            `Your keys keep validating for ${GRACE_DAYS} days after the subscription ends. After that, license checks for your keys fail, so move to another plan or to a self-hosted instance first.`,
+            "What happens if I cancel or don't pay?",
+            `Your keys keep validating for ${GRACE_DAYS} days after the plan ends, or after the trial if you never picked one, and we email you when that countdown starts. After that, license checks for your keys fail, so move to another plan or to a self-hosted instance first.`,
           ],
         ]}
       />

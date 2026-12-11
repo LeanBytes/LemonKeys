@@ -12,7 +12,7 @@ March 31, 2027 and its successor, Stripe Managed Payments, has no license keys. 
 - **Issues new keys from Stripe Managed Payments**: the seller connects their own Stripe account;
   paid checkouts get a key (same product/variant IDs), emailed to the buyer and shown on a claim page.
   Ended subscriptions expire keys, full refunds disable them.
-- **Hosted or self-hosted**: hosted plans (€5 / 1k keys, €20 / 10k, €100 unlimited) are billed through
+- **Hosted or self-hosted**: hosted plans (€9 / 1k valid keys, €29 / 10k, €99 / 50k, 14-day trial) are billed through
   Stripe Managed Payments; self-hosting is free under AGPL-3.0.
 
 Documentation: [lemonkeys.io/docs](https://lemonkeys.io/docs) (source in `content/docs`, built with Fumadocs).
@@ -125,7 +125,7 @@ app. Managed Payments must be activated in the Stripe Dashboard.
 | `lib/license-api.ts`, `app/v1/licenses/[action]/route.ts` | Lemon Squeezy-compatible License API |
 | `lib/lemonsqueezy.ts`, `app/api/webhooks/lemonsqueezy/` | Import, re-sync, LS webhooks |
 | `lib/issuing.ts`, `app/api/webhooks/stripe/`, `app/claim/` | Keys from the seller's Stripe checkouts |
-| `lib/billing.ts`, `app/api/webhooks/billing/` | LemonKeys plans, key caps, 14-day grace period |
+| `lib/billing.ts`, `app/api/webhooks/billing/` | LemonKeys plans, trial, grace period, moving up a plan |
 | `app/dashboard/` | Seller dashboard (server actions, no client JS) |
 | `app/(site)/` | SEO website, plus `sitemap.ts`, `robots.ts`, `llms.txt`, `pricing.md` |
 | `db/migrations/` | SQL migrations, applied by `scripts/migrate.mjs` on start |

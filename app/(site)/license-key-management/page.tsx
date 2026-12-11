@@ -1,7 +1,7 @@
 // Landing page for developers who need license keys and never used Lemon Squeezy. The home page serves Lemon Squeezy sellers.
 import Link from "next/link";
 import { JsonLd } from "@/components/ui";
-import { PLAN_LINE, PLANS } from "@/lib/billing";
+import { PLAN_LINE, PLANS, TRIAL_DAYS } from "@/lib/billing";
 import { API_BASE, pageMeta, SITE_URL, SOURCE_URL, UPDATED, UPDATED_LABEL } from "@/lib/site";
 import { Faq } from "../content";
 
@@ -73,7 +73,7 @@ const FAQ: [string, string][] = [
     "Where is the data stored?",
     "The hosted service runs in Frankfurt, Germany, and comes with a data processing agreement covering your customers' names and email addresses. Self-hosted, everything stays on your own server.",
   ],
-  ["How much does LemonKeys cost?", `Self-hosting is free. The hosted service costs ${PLAN_LINE}, per month.`],
+  ["How much does LemonKeys cost?", `Self-hosting is free. The hosted service is free for ${TRIAL_DAYS} days, then costs ${PLAN_LINE}, per month.`],
 ];
 
 const SCHEMA = {
@@ -246,8 +246,8 @@ export default function LicenseKeyManagement() {
       <section className="mx-auto max-w-3xl px-6 py-16">
         <h2 className="text-3xl font-bold tracking-tight">Pricing</h2>
         <p className="mt-4 text-lg leading-8 text-zinc-700">
-          Self-hosting is free, with every feature and no limit on keys. The hosted service costs {PLAN_LINE}, per month, excluding
-          VAT. <Link href="/pricing" className="underline">Compare plans</Link>
+          Self-hosting is free, with every feature and no limit on keys. The hosted service is free for {TRIAL_DAYS} days, then costs{" "}
+          {PLAN_LINE}, per month, excluding VAT. <Link href="/pricing" className="underline">Compare plans</Link>
         </p>
         <aside className="mt-8 rounded-2xl bg-lemon-50 p-6 ring-1 ring-lemon-200">
           <p className="font-semibold">Selling with Lemon Squeezy today?</p>

@@ -1,6 +1,6 @@
 // Pulls license keys, activations and products out of a Lemon Squeezy store and keeps them in sync.
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { assertRoom, refreshStanding } from "./billing";
+import { assertPlan, refreshStanding } from "./billing";
 import { q } from "./db";
 import { decrypt, encrypt } from "./secrets";
 
@@ -159,9 +159,7 @@ async function registerWebhooks(tenantId: string, apiKey: string, secret: string
 // keepSync=false imports once: the API key is not stored and no webhooks are registered.
 export async function importFromLemonSqueezy(tenantId: string, apiKey: string, appUrl: string, keepSync = true) {
   const me = await ls(apiKey, "/v1/users/me"); // fails fast on a bad key
-  const total = (await ls<Res[]>(apiKey, "/v1/license-keys?page[size]=1")).meta?.page.total ?? 0;
-  const [{ n: known }] = await q("select count(*)::int n from license_keys where tenant_id = $1 and source = 'lemonsqueezy'", [tenantId]);
-  await assertRoom(tenantId, Math.max(0, total - known));
+  await assertPlan(tenantId);
 
   const keys = await list(apiKey, "/v1/license-keys?include=order-item");
   const items = new Map(keys.included.filter((r) => r.type === "order-items").map((r) => [Number(r.id), r.attributes]));
