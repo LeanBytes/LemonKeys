@@ -52,7 +52,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
                 Sign in
               </Link>
               <Link href="/login" className="btn-lemon">
-                Import keys
+                Get started
               </Link>
             </>
           )}
@@ -76,6 +76,9 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
                 </li>
                 <li>
                   <Link href="/stripe-managed-payments-license-keys">Stripe Managed Payments license keys</Link>
+                </li>
+                <li>
+                  <Link href="/license-key-management">License key management</Link>
                 </li>
               </ul>
               <ul className="space-y-2">

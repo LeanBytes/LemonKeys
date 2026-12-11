@@ -1,7 +1,7 @@
 // Building blocks for long-form pages: dated article shell, FAQ with schema, sources, call to action.
 import Link from "next/link";
 import { JsonLd } from "@/components/ui";
-import { SITE_URL, UPDATED, UPDATED_LABEL } from "@/lib/site";
+import { shareImage, SITE_URL, UPDATED, UPDATED_LABEL } from "@/lib/site";
 
 type ArticleProps = { path: string; title: string; lead: string; type?: string; children: React.ReactNode };
 
@@ -17,7 +17,7 @@ export function Article({ path, title, lead, type = "Article", children }: Artic
               "@type": type,
               headline: title,
               description: lead,
-              image: `${SITE_URL}/opengraph-image`,
+              image: SITE_URL + shareImage("home").url,
               inLanguage: "en",
               datePublished: UPDATED,
               dateModified: UPDATED,

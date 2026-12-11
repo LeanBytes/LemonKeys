@@ -184,7 +184,7 @@ export async function fulfillCheckout(t: Tenant, stripe: Stripe, sessionId: stri
       testMode: !s.livemode,
     });
     // Not emailed yet (new key, or an earlier send failed): try again on every webhook retry.
-    if (email && !key.emailed_at) await emailKey(key, t).catch((e) => (emailError ??= e));
+    if (email && !key.emailed_at && (await emailKey(key, t).catch((e) => void (emailError ??= e)))) key.emailed_at = new Date();
     keys.push(key);
   }
   if (keys.length) await refreshStanding(t.id);
