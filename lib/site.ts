@@ -6,6 +6,8 @@ export const SITE_URL = "https://lemonkeys.io";
 export const API_BASE = "https://api.lemonkeys.io";
 export const SOURCE_URL = "https://github.com/LeanBytes/lemonkeys";
 export const CONTACT_EMAIL = "legal@leanbytes.io"; // the imprint's address; custom prices above the largest plan
+// The dashboard onboarding the seller picked: "ls" (migrate from Lemon Squeezy) or "fresh". Kept per browser.
+export const START_COOKIE = "lk_start";
 export const RAW_URL = `${SOURCE_URL.replace("github.com", "raw.githubusercontent.com")}/main`; // files self-hosters download
 export const IMAGE = `ghcr.io/${SOURCE_URL.split("github.com/")[1].toLowerCase()}`; // published by .github/workflows/docker-image.yml
 // One-click self-hosting; reads app.json + heroku.yml from the repo root.
