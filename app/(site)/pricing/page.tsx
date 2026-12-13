@@ -64,7 +64,7 @@ export default function Pricing() {
         items={[
           [
             "What counts as a license key?",
-            "Valid keys: keys that can still be activated or validated. Expired and disabled keys stay in your account for free, and activations and API calls are not counted.",
+            "Valid keys: keys that can still be activated or validated. Expired, disabled and test-mode keys stay in your account for free, and activations and API calls are not counted.",
           ],
           [
             "Is there a free trial?",

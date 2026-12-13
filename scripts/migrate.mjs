@@ -25,7 +25,9 @@ try {
   }
   // Lemon Squeezy shuts down on 2027-03-31. A month later the stored API keys have no use left: delete them.
   if (Date.now() > Date.parse("2027-04-30T00:00:00Z")) {
-    const { rowCount } = await client.query("update tenants set ls_api_key = null where ls_api_key is not null");
+    const { rowCount } = await client.query(
+      "update tenants set ls_api_key = null, ls_test_api_key = null where ls_api_key is not null or ls_test_api_key is not null",
+    );
     if (rowCount) console.log(`deleted ${rowCount} stored Lemon Squeezy API keys`);
   }
   await client.query("commit");

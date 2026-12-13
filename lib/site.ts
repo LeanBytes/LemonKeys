@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PLANS } from "./plans";
 
 // Canonical URLs always point at the hosted site, so self-hosted copies never compete in search.
 export const SITE_URL = "https://lemonkeys.io";
@@ -16,7 +17,7 @@ export const UPDATED = "2026-12-11";
 export const UPDATED_LABEL = new Date(UPDATED).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
 
 export const SUMMARY =
-  "LemonKeys keeps Lemon Squeezy license keys working after Lemon Squeezy shuts down on March 31, 2027. It imports every key and activation in one click, answers the same License API (activate, validate, deactivate) so apps only change the hostname, and issues new keys from Stripe Managed Payments checkouts. Open source (AGPL-3.0), self-hostable, or hosted from €5/month.";
+  `LemonKeys keeps Lemon Squeezy license keys working after Lemon Squeezy shuts down on March 31, 2027. It imports every key and activation in one click, answers the same License API (activate, validate, deactivate) so apps only change the hostname, and issues new keys from Stripe Managed Payments checkouts. Open source (AGPL-3.0), self-hostable, or hosted from €${PLANS.starter.eur}/month.`;
 
 // Website pages, for the sitemap and llms.txt (docs pages come from lib/docs.ts).
 export const PAGES = [

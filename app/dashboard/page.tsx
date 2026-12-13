@@ -146,7 +146,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
   const prompt = appPrompt(apiBase);
   // Without a pick, sellers with Lemon Squeezy data or no data yet see the Lemon Squeezy steps.
   const picked = (await cookies()).get(START_COOKIE)?.value;
-  const fromLs = c.imported > 0 || t.ls_synced_at !== null || !!t.ls_api_key;
+  const fromLs = c.imported > 0 || t.ls_synced_at !== null || !!t.ls_api_key || !!t.ls_test_api_key;
   const fresh = picked ? picked === "fresh" : !fromLs && (products.length > 0 || !!t.stripe_api_key);
 
   const planStep: Step = {
@@ -185,16 +185,39 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
       ),
   };
 
+  // Live and test-mode keys sync side by side, each mode with an API key of its own.
+  const syncing = [t.ls_api_key && "live", t.ls_test_api_key && "test"].filter(Boolean).join(" and ");
+  const missing = t.ls_api_key ? "test" : "live";
+  // One form shows at a time. Its mode is a hint: the key's own mode decides where it's stored.
+  const lsForm = (mode: string) => (
+    <form action={importLemonSqueezy} className="space-y-3">
+      <div>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+          <label className="label" htmlFor="ls-key">
+            Lemon Squeezy API key ({mode} mode)
+          </label>
+          <Ext href="https://app.lemonsqueezy.com/settings/api">Create one in Lemon Squeezy</Ext>
+        </div>
+        <input id="ls-key" name="api_key" {...secret} />
+      </div>
+      <label className="flex items-start gap-2 text-sm text-zinc-700">
+        <input type="checkbox" name="keep_sync" defaultChecked className="mt-1" />
+        <span>Keep syncing new keys until Lemon Squeezy shuts down. The key is stored encrypted and deleted after April 30, 2027.</span>
+      </label>
+      <Submit busy="Importing…">Import keys</Submit>
+    </form>
+  );
+
   const importStep: Step = {
     title: "Import from Lemon Squeezy",
     done: c.imported > 0 || t.ls_synced_at !== null,
     body:
       billingEnabled && cap === 0 && !trial ? (
         <p className="muted">Pick a plan first.</p>
-      ) : t.ls_api_key ? (
+      ) : syncing ? (
         <>
           <p className="muted mb-3">
-            Syncing: {c.imported.toLocaleString("en")} keys imported, last sync {day(t.ls_synced_at)}.
+            Syncing {syncing} mode: {c.imported.toLocaleString("en")} keys imported, last sync {day(t.ls_synced_at)}.
           </p>
           <div className="flex flex-wrap gap-3">
             <form action={importLemonSqueezy}>
@@ -204,29 +227,22 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
               <Submit className="btn-light">Disconnect</Submit>
             </form>
           </div>
+          {!(t.ls_api_key && t.ls_test_api_key) && (
+            <details className="mt-4 text-sm">
+              <summary className="cursor-pointer text-zinc-600">Add your {missing}-mode keys</summary>
+              <div className="mt-3">{lsForm(missing)}</div>
+            </details>
+          )}
         </>
       ) : (
-        <form action={importLemonSqueezy} className="space-y-3">
+        <div className="space-y-3">
           {t.ls_synced_at && (
             <p className="muted">
               Imported {c.imported.toLocaleString("en")} keys on {day(t.ls_synced_at)}. Paste a key to import again.
             </p>
           )}
-          <div>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-              <label className="label" htmlFor="ls-key">
-                Lemon Squeezy API key (live mode)
-              </label>
-              <Ext href="https://app.lemonsqueezy.com/settings/api">Create one in Lemon Squeezy</Ext>
-            </div>
-            <input id="ls-key" name="api_key" {...secret} />
-          </div>
-          <label className="flex items-start gap-2 text-sm text-zinc-700">
-            <input type="checkbox" name="keep_sync" defaultChecked className="mt-1" />
-            <span>Keep syncing new keys until Lemon Squeezy shuts down. The key is stored encrypted and deleted after April 30, 2027.</span>
-          </label>
-          <Submit busy="Importing…">Import keys</Submit>
-        </form>
+          {lsForm("live or test")}
+        </div>
       ),
   };
 

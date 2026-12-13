@@ -127,6 +127,7 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
                       )}
                       {status[0].toUpperCase() + status.slice(1)}
                     </span>
+                    {k.test_mode && <span className="ml-1.5 rounded-md bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-600">Test</span>}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">

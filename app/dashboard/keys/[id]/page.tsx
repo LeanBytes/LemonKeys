@@ -18,7 +18,7 @@ export default async function KeyPage({ params, searchParams }: PageProps<"/dash
   if (!k) notFound();
   const instances = await q("select * from instances where license_key_id = $1 order by created_at", [k.id]);
   const facts: [string, string][] = [
-    ["Status", effectiveStatus({ ...k, usage: instances.length })],
+    ["Status", effectiveStatus({ ...k, usage: instances.length }) + (k.test_mode ? " (test mode)" : "")],
     ["Product", `${k.product_name} · ${k.variant_name}`],
     ["IDs (store / product / variant)", `${k.store_id} / ${k.product_id} / ${k.variant_id}`],
     ["Customer", `${k.customer_name} <${k.customer_email}>`],
