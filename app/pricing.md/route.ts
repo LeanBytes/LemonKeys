@@ -20,7 +20,7 @@ ${plans}
 - License keys: unlimited
 
 ## Notes
-- Valid keys are keys that can still be activated or validated. Expired and disabled keys are stored free.
+- Valid keys are keys that can still be activated or validated. Expired, disabled and test-mode keys are stored free.
 - Free trial: ${TRIAL_DAYS} days, no card.
 - Every plan includes the one-click Lemon Squeezy import, the Lemon Squeezy-compatible License API, webhooks and Stripe key issuing.
 - Over the limit: keys keep validating; the plan moves up to the one that holds the keys, billed from the next renewal.

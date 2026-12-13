@@ -11,6 +11,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/webhooks/lemons
   }
   const event = JSON.parse(raw);
   // Re-reads the key from the LS API (payload lacks variant names), so retries and duplicates are harmless.
-  if (event.data?.type === "license-keys") await syncLemonSqueezyKey(tenant, Number(event.data.id));
+  if (event.data?.type === "license-keys") {
+    await syncLemonSqueezyKey(tenant, Number(event.data.id), event.data.attributes?.test_mode === true);
+  }
   return new Response("ok");
 }

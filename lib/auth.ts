@@ -113,7 +113,8 @@ export type Tenant = {
   plan_status: string | null;
   stripe_customer_id: string | null;
   grace_ends_at: Date | null;
-  ls_api_key: string | null;
+  ls_api_key: string | null; // live mode
+  ls_test_api_key: string | null;
   ls_webhook_secret: string;
   ls_synced_at: Date | null;
   stripe_api_key: string | null;

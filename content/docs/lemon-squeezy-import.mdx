@@ -5,8 +5,7 @@ description: What the one-click Lemon Squeezy import copies, how webhooks keep b
 
 ## Run the import
 
-1. In Lemon Squeezy, create an API key under [**Settings → API**](https://app.lemonsqueezy.com/settings/api). Use a live-mode
-   key: test-mode keys only see test data.
+1. In Lemon Squeezy, create an API key under [**Settings → API**](https://app.lemonsqueezy.com/settings/api) in live mode.
    Lemon Squeezy API keys are valid for one year.
 2. In the LemonKeys dashboard, paste the key under **Import from Lemon Squeezy** and choose **Import keys**.
 
@@ -20,6 +19,12 @@ webhooks are registered; import again later by pasting a key.
 
 Stored Lemon Squeezy keys are deleted automatically after April 30, 2027, a month after Lemon Squeezy stops, when they have no use
 left. You can also delete yours any time with **Disconnect**, and revoke the key in Lemon Squeezy afterwards.
+
+## Test mode
+
+A Lemon Squeezy API key only sees its own mode. To bring your test-mode keys too, open **Add your test-mode keys** in the
+dashboard and paste a test-mode API key. Test and live keys then sync side by side, so the test keys your app's tests and
+debug builds use keep working. They answer with `"test_mode": true`, as on Lemon Squeezy, and don't count toward your plan.
 
 ## What gets copied
 

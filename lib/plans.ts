@@ -18,7 +18,8 @@ export const TRIAL_DAYS = 14; // new accounts import, create and test keys witho
 export const GRACE_DAYS = 30; // without a paid plan, keys keep validating this long after the trial or the plan ends
 
 // The same rule as effectiveStatus in lib/license-api.ts, as SQL on license_keys.
-export const VALID_KEY = "not disabled and status <> 'expired' and (expires_at is null or expires_at > now())";
+// Test-mode keys are free, as they are at Lemon Squeezy.
+export const VALID_KEY = "not test_mode and not disabled and status <> 'expired' and (expires_at is null or expires_at > now())";
 // When license checks stop for an account without a paid plan, as SQL on tenants.
 export const GRACE_END = `greatest(created_at + interval '${TRIAL_DAYS} days', now()) + interval '${GRACE_DAYS} days'`;
 

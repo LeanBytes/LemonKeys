@@ -86,28 +86,34 @@ export async function sendTestEmail(fd: FormData) {
   });
 }
 
-// Import and re-sync are the same idempotent operation; re-sync reuses the stored key.
+// Import and re-sync are the same idempotent operation. "Sync now" re-imports with every stored key (live and test mode),
+// so they keep syncing; a pasted key follows the checkbox, and its mode decides which stored key it replaces.
 export async function importLemonSqueezy(fd: FormData) {
   const t = await requireTenant();
   await act("/dashboard", async () => {
-    const apiKey = str(fd, "api_key", 5000) || (t.ls_api_key ? decrypt(t.ls_api_key) : "");
-    if (!apiKey) throw new Error("Paste a Lemon Squeezy API key.");
-    // "Sync now" reuses the stored key, so it keeps syncing; a pasted key follows the checkbox.
-    const keepSync = fd.has("api_key") ? fd.get("keep_sync") === "on" : true;
-    const r = await importFromLemonSqueezy(t.id, apiKey, appUrl(), keepSync);
-    const sync = !r.kept
+    const pasted = fd.has("api_key");
+    const apiKeys = pasted
+      ? [str(fd, "api_key", 5000)].filter(Boolean)
+      : [t.ls_api_key, t.ls_test_api_key].filter((k) => k !== null).map(decrypt);
+    if (!apiKeys.length) throw new Error("Paste a Lemon Squeezy API key.");
+    const keepSync = !pasted || fd.get("keep_sync") === "on";
+    const rs: Awaited<ReturnType<typeof importFromLemonSqueezy>>[] = [];
+    for (const apiKey of apiKeys) rs.push(await importFromLemonSqueezy(t.id, apiKey, appUrl(), keepSync));
+    const sum = (f: "keys" | "instances") => rs.reduce((n, r) => n + r[f], 0).toLocaleString("en");
+    const sync = !keepSync
       ? " The Lemon Squeezy key was not stored."
-      : r.webhooks
+      : rs.every((r) => r.webhooks)
         ? " Webhooks registered."
         : " Webhooks not registered: this instance has no public https URL yet.";
-    return `Imported ${r.keys} keys and ${r.instances} activations.${sync}`;
+    const mode = pasted && rs[0].testMode ? "test-mode " : "";
+    return `Imported ${sum("keys")} ${mode}keys and ${sum("instances")} activations.${sync}`;
   });
 }
 
 export async function disconnectLemonSqueezy() {
   const t = await requireTenant();
   await act("/dashboard", async () => {
-    await q("update tenants set ls_api_key = null where id = $1", [t.id]);
+    await q("update tenants set ls_api_key = null, ls_test_api_key = null where id = $1", [t.id]);
     return "Lemon Squeezy disconnected. Imported keys keep working.";
   });
 }
@@ -121,7 +127,8 @@ export async function deleteAllData(fd: FormData) {
     await q(
       `with k as (delete from license_keys where tenant_id = $1), p as (delete from products where tenant_id = $1)
        update tenants set store_name = null, support_email = null, email_subject = null, email_body = null, ls_api_key = null,
-         ls_synced_at = null, stripe_api_key = null, stripe_webhook_secret = null, api_seen_at = null, key_checked_at = null
+         ls_test_api_key = null, ls_synced_at = null, stripe_api_key = null, stripe_webhook_secret = null, api_seen_at = null,
+         key_checked_at = null
        where id = $1`,
       [t.id],
     );
@@ -256,14 +263,15 @@ export type KeyCheck = ({ error: string } | { diffs: { field: string; a: unknown
 export async function checkKey(_prev: KeyCheck | null, fd: FormData): Promise<KeyCheck> {
   const t = await requireTenant();
   const key = str(fd, "license_key", 200);
-  const [mine] = await q<{ ls_id: number | null }>(
-    "select ls_id from license_keys where tenant_id = $1 and lower(key) = lower($2) and source = 'lemonsqueezy'",
+  const [mine] = await q<{ ls_id: number | null; test_mode: boolean }>(
+    "select ls_id, test_mode from license_keys where tenant_id = $1 and lower(key) = lower($2) and source = 'lemonsqueezy'",
     [t.id, key],
   );
   if (!mine) return { key, error: "This key wasn't imported from Lemon Squeezy. Import or sync again, then compare." };
   try {
     // Activations made on Lemon Squeezy since the last sync would otherwise show as a difference.
-    if (mine.ls_id && t.ls_api_key) await refreshInstances(t.id, decrypt(t.ls_api_key), mine.ls_id, 4000).catch(() => {});
+    const apiKey = mine.test_mode ? t.ls_test_api_key : t.ls_api_key;
+    if (mine.ls_id && apiKey) await refreshInstances(t.id, decrypt(apiKey), mine.ls_id, 4000).catch(() => {});
     const diffs = await compareWithLemonSqueezy(key);
     if (!diffs.length) {
       await q("update tenants set key_checked_at = now() where id = $1", [t.id]);

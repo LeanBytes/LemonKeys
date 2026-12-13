@@ -17,14 +17,15 @@ test("the smallest plan that holds the keys", () => {
   assert.equal(PLAN_LINE, "€9 for 1,000 valid keys, €29 for 10,000, €99 for 50,000");
 });
 
-test("only keys that can still validate count", async () => {
+test("only live keys that can still validate count", async () => {
   const { rows } = await db.query(`select count(*)::int n from (values
-      (false, 'active', null::timestamptz),
-      (false, 'inactive', now() + interval '1 day'),
-      (true, 'active', null),
-      (false, 'expired', null),
-      (false, 'active', now() - interval '1 second')
-    ) as k (disabled, status, expires_at) where ${VALID_KEY}`);
+      (false, false, 'active', null::timestamptz),
+      (false, false, 'inactive', now() + interval '1 day'),
+      (false, true, 'active', null),
+      (false, false, 'expired', null),
+      (false, false, 'active', now() - interval '1 second'),
+      (true, false, 'active', null)
+    ) as k (test_mode, disabled, status, expires_at) where ${VALID_KEY}`);
   assert.equal(rows[0].n, 2);
 });
 

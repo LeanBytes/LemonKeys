@@ -21,7 +21,8 @@ const STEPS: [string, React.ReactNode][] = [
     "Create a Lemon Squeezy API key",
     <>
       In Lemon Squeezy, open <a href="https://app.lemonsqueezy.com/settings/api">Settings → API</a> and create a key in live
-      mode (test-mode keys only see test data). Lemon Squeezy API keys are valid for one year.
+      mode. A key only sees its own mode, so for your test-mode keys create a test-mode key too: both sync side by side.
+      Lemon Squeezy API keys are valid for one year.
     </>,
   ],
   [
@@ -179,7 +180,7 @@ export default function Migrate() {
           ],
           [
             "Can I test the migration first?",
-            "Yes. Import with a Lemon Squeezy test-mode API key, point a debug build at LemonKeys, and activate, validate and deactivate a test key before importing live data. After the live import, Check a key in the dashboard compares any imported key with Lemon Squeezy's answer, field by field.",
+            "Yes. Import with a Lemon Squeezy test-mode API key, point a debug build at LemonKeys, and activate, validate and deactivate a test key. Then add your live-mode key: test and live keys sync side by side, so the test keys your app's tests use keep working, free. Check a key in the dashboard compares any imported key with Lemon Squeezy's answer, field by field.",
           ],
           [
             "Does this work for subscription licenses?",

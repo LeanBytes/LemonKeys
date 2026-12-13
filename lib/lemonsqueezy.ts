@@ -93,8 +93,9 @@ async function upsertKeys(tenantId: string, rows: KeyRow[]) {
   }
 }
 
-// Instance UUIDs are kept, so devices that activated on Lemon Squeezy validate unchanged.
-async function upsertInstances(tenantId: string, instances: Res[], lsKeyId: number | null) {
+// Instance UUIDs are kept, so devices that activated on Lemon Squeezy validate unchanged. A full import (lsKeyId null)
+// only sees its API key's mode: live and test-mode keys each see their own data, so neither may touch the other's.
+async function upsertInstances(tenantId: string, instances: Res[], lsKeyId: number | null, testMode: boolean | null = null) {
   for (let i = 0; i < instances.length; i += 1000) {
     await q(
       `insert into instances (id, license_key_id, name, source, created_at)
@@ -109,8 +110,9 @@ async function upsertInstances(tenantId: string, instances: Res[], lsKeyId: numb
   await q(
     `delete from instances i using license_keys k
      where i.license_key_id = k.id and k.tenant_id = $1 and i.source = 'lemonsqueezy'
-       and ($3::bigint is null or k.ls_id = $3) and not (i.id = any($2::uuid[]))`,
-    [tenantId, instances.map((r) => r.attributes.identifier), lsKeyId],
+       and ($3::bigint is null or k.ls_id = $3) and ($4::boolean is null or k.test_mode = $4)
+       and not (i.id = any($2::uuid[]))`,
+    [tenantId, instances.map((r) => r.attributes.identifier), lsKeyId, testMode],
   );
 }
 
@@ -119,12 +121,13 @@ export async function refreshInstances(tenantId: string, apiKey: string, lsKeyId
   await upsertInstances(tenantId, data, lsKeyId);
 }
 
-// Each LS variant becomes a product template, so keys issued later carry the same store/product/variant IDs.
+// Each live LS variant becomes a product template, so keys issued later carry the same store/product/variant IDs.
+// Test-mode variants have IDs of their own and stay out: keys from Stripe test checkouts are issued as the live product.
 async function upsertProducts(tenantId: string) {
   await q(
     `insert into products (tenant_id, store_id, product_id, product_name, variant_id, variant_name, activation_limit)
      select distinct on (product_id, variant_id) tenant_id, store_id, product_id, product_name, variant_id, variant_name, activation_limit
-     from license_keys where tenant_id = $1 and source = 'lemonsqueezy' and variant_id <> 0
+     from license_keys where tenant_id = $1 and source = 'lemonsqueezy' and variant_id <> 0 and not test_mode
      order by product_id, variant_id, ls_id desc
      on conflict (tenant_id, product_id, variant_id)
        do update set product_name = excluded.product_name, variant_name = excluded.variant_name`,
@@ -155,10 +158,14 @@ async function registerWebhooks(tenantId: string, apiKey: string, secret: string
   return true;
 }
 
+// The stored API key of each mode: a test-mode key only sees test data, so test keys sync with a key of their own.
+const keyColumn = (testMode: boolean) => (testMode ? "ls_test_api_key" : "ls_api_key");
+
 // The one-click migration. Idempotent: run it again any time to re-sync.
 // keepSync=false imports once: the API key is not stored and no webhooks are registered.
 export async function importFromLemonSqueezy(tenantId: string, apiKey: string, appUrl: string, keepSync = true) {
   const me = await ls(apiKey, "/v1/users/me"); // fails fast on a bad key
+  const testMode = me.meta?.test_mode === true;
   await assertPlan(tenantId);
 
   const keys = await list(apiKey, "/v1/license-keys?include=order-item");
@@ -171,22 +178,22 @@ export async function importFromLemonSqueezy(tenantId: string, apiKey: string, a
   await upsertKeys(tenantId, rows);
 
   const instances = await list(apiKey, "/v1/license-key-instances");
-  await upsertInstances(tenantId, instances.data, null);
+  await upsertInstances(tenantId, instances.data, null, testMode);
   await upsertProducts(tenantId);
 
-  const [t] = await q("update tenants set ls_api_key = $2, ls_synced_at = now() where id = $1 returning ls_webhook_secret", [
-    tenantId,
-    keepSync ? encrypt(apiKey) : null,
-  ]);
-  const webhooks = keepSync && (await registerWebhooks(tenantId, apiKey, t.ls_webhook_secret, appUrl, me.meta?.test_mode === true));
+  const [t] = await q(
+    `update tenants set ${keyColumn(testMode)} = $2, ls_synced_at = now() where id = $1 returning ls_webhook_secret`,
+    [tenantId, keepSync ? encrypt(apiKey) : null],
+  );
+  const webhooks = keepSync && (await registerWebhooks(tenantId, apiKey, t.ls_webhook_secret, appUrl, testMode));
   await refreshStanding(tenantId);
-  return { keys: rows.length, instances: instances.data.length, webhooks, kept: keepSync };
+  return { keys: rows.length, instances: instances.data.length, webhooks, kept: keepSync, testMode };
 }
 
-export async function syncLemonSqueezyKey(tenantId: string, lsKeyId: number) {
-  const [t] = await q("select ls_api_key from tenants where id = $1", [tenantId]);
-  if (!t?.ls_api_key) return;
-  const apiKey = decrypt(t.ls_api_key);
+export async function syncLemonSqueezyKey(tenantId: string, lsKeyId: number, testMode: boolean) {
+  const [t] = await q(`select ${keyColumn(testMode)} as api_key from tenants where id = $1`, [tenantId]);
+  if (!t?.api_key) return;
+  const apiKey = decrypt(t.api_key);
   const r = await ls<Res>(apiKey, `/v1/license-keys/${lsKeyId}?include=order-item`);
   const item =
     r.included?.find((x) => x.type === "order-items")?.attributes ??

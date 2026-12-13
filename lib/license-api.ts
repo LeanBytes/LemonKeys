@@ -50,6 +50,7 @@ type Key = {
   usage: number;
   grace_ends_at: Date | null;
   ls_api_key: string | null;
+  ls_test_api_key: string | null;
   api_seen_at: Date | null;
 };
 type Instance = { id: string; name: string; created_at: Date };
@@ -91,7 +92,7 @@ const meta = (k: Key) => ({
 const instance = (i: Instance) => ({ id: i.id, name: i.name, created_at: ts(i.created_at) });
 
 // LS (MySQL) matched keys case-insensitively; keep that so keys typed in any case still work.
-const KEY_SQL = `select k.*, t.grace_ends_at, t.ls_api_key, t.api_seen_at,
+const KEY_SQL = `select k.*, t.grace_ends_at, t.ls_api_key, t.ls_test_api_key, t.api_seen_at,
     (select count(*) from instances i where i.license_key_id = k.id)::int as usage
   from license_keys k join tenants t on t.id = k.tenant_id where lower(k.key) = lower($1)`;
 
@@ -185,9 +186,10 @@ async function findInstance(k: Key, id: string) {
   const find = async () =>
     (await q<Instance>("select id, name, created_at from instances where id = $1 and license_key_id = $2", [id, k.id]))[0];
   let i = await find();
-  if (!i && k.ls_id && k.ls_api_key) {
+  const apiKey = k.test_mode ? k.ls_test_api_key : k.ls_api_key;
+  if (!i && k.ls_id && apiKey) {
     // Running in parallel: the device may have activated on Lemon Squeezy after the last sync.
-    await refreshInstances(k.tenant_id, decrypt(k.ls_api_key), k.ls_id, 4000).catch(() => {});
+    await refreshInstances(k.tenant_id, decrypt(apiKey), k.ls_id, 4000).catch(() => {});
     i = await find();
     if (i) k.usage = (await q("select count(*)::int n from instances where license_key_id = $1", [k.id]))[0].n;
   }

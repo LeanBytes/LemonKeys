@@ -12,11 +12,15 @@ export function appPrompt(apiBase: string) {
 3. Don't change other Lemon Squeezy API calls (checkout, webhooks, anything that uses an
    API key). List them for me instead.
 4. Check that the app compares meta.store_id, meta.product_id or meta.variant_id with its
-   own values. If it doesn't, tell me: without that check it accepts other apps' keys.
+   own values, and that it requires "valid": true and "activated": true: answers for
+   disabled, expired or over-limit keys still contain license_key. If it doesn't, tell me:
+   without these checks it accepts other apps' keys and refunded ones.
 5. Verify the new host: POST ${apiBase}/v1/licenses/validate with
    license_key=00000000-0000-4000-8000-000000000000 must answer HTTP 404 with
    {"valid":false,"error":"license_key not found."}
-6. Run the existing tests, then show me the diff and a short summary.
+6. Run the existing tests, then show me the diff and a short summary. If a key the tests
+   use gets HTTP 404, don't change the tests: tell me which key. Lemon Squeezy test-mode
+   keys arrive once I add my test-mode API key in the LemonKeys dashboard.
 
 Reference: https://lemonkeys.io/docs/license-api.md`;
 }
