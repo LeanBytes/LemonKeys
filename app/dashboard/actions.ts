@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies, headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { requireTenant, signOut as endSession, type Tenant } from "@/lib/auth";
 import { assertPlan, checkoutUrl, isPlan, portalUrl, refreshStanding } from "@/lib/billing";
@@ -17,13 +18,15 @@ import {
 import { importFromLemonSqueezy, refreshInstances } from "@/lib/lemonsqueezy";
 import { compareWithLemonSqueezy } from "@/lib/license-api";
 import { decrypt } from "@/lib/secrets";
+import { START_COOKIE } from "@/lib/site";
 
 const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 const str = (fd: FormData, k: string, max = 500) => String(fd.get(k) ?? "").trim().slice(0, max);
 const intOrNull = (v: string) => (v === "" ? null : Math.max(0, Math.trunc(Number(v)) || 0));
 
-// Runs a mutation, then returns to `path` with the outcome as a flash message.
-async function act(path: string, fn: () => Promise<string | void>) {
+// Runs a mutation, then returns to the dashboard page the form was on (else, or with back = false, to `path`) with the
+// outcome as a flash message.
+async function act(path: string, fn: () => Promise<string | void>, back = true) {
   let msg: string;
   try {
     msg = (await fn()) ?? "Saved.";
@@ -31,7 +34,18 @@ async function act(path: string, fn: () => Promise<string | void>) {
     unstable_rethrow(e);
     msg = (e as { code?: string }).code === "23505" ? "Error: that value is already used." : `Error: ${(e as Error).message}`;
   }
-  redirect(`${path}?msg=${encodeURIComponent(msg)}`);
+  const from = (await headers()).get("referer");
+  const page = back && from && URL.canParse(from) ? new URL(from).pathname : "";
+  redirect(`${page.startsWith("/dashboard") ? page : path}?msg=${encodeURIComponent(msg)}`);
+}
+
+// The first question for a new account: migrate from Lemon Squeezy, or start from scratch. Anything else asks again.
+export async function chooseStart(fd: FormData) {
+  const start = fd.get("start");
+  const ok = start === "ls" || start === "fresh";
+  const maxAge = ok ? 31_536_000 : 0;
+  (await cookies()).set(START_COOKIE, ok ? start : "", { path: "/dashboard", maxAge, httpOnly: true, sameSite: "lax" });
+  redirect("/dashboard");
 }
 
 async function saveEmailFields(t: Tenant, fd: FormData) {
@@ -86,14 +100,15 @@ export async function sendTestEmail(fd: FormData) {
   });
 }
 
-// Import and re-sync are the same idempotent operation. "Sync now" re-imports with every stored key (live and test mode),
-// so they keep syncing; a pasted key follows the checkbox, and its mode decides which stored key it replaces.
+// Import and re-sync are the same idempotent operation. The import form has a field per mode; "Sync now" has none and
+// re-imports with every stored key (live and test mode), so both keep syncing. A pasted key's own mode decides where it's
+// stored, and the checkbox whether it is.
 export async function importLemonSqueezy(fd: FormData) {
   const t = await requireTenant();
   await act("/dashboard", async () => {
-    const pasted = fd.has("api_key");
+    const pasted = fd.has("api_key_test") || fd.has("api_key_live");
     const apiKeys = pasted
-      ? [str(fd, "api_key", 5000)].filter(Boolean)
+      ? [str(fd, "api_key_test", 5000), str(fd, "api_key_live", 5000)].filter(Boolean)
       : [t.ls_api_key, t.ls_test_api_key].filter((k) => k !== null).map(decrypt);
     if (!apiKeys.length) throw new Error("Paste a Lemon Squeezy API key.");
     const keepSync = !pasted || fd.get("keep_sync") === "on";
@@ -105,8 +120,9 @@ export async function importLemonSqueezy(fd: FormData) {
       : rs.every((r) => r.webhooks)
         ? " Webhooks registered."
         : " Webhooks not registered: this instance has no public https URL yet.";
-    const mode = pasted && rs[0].testMode ? "test-mode " : "";
-    return `Imported ${sum("keys")} ${mode}keys and ${sum("instances")} activations.${sync}`;
+    const test = rs.filter((r) => r.testMode).reduce((n, r) => n + r.keys, 0);
+    const inTest = test ? ` (${test.toLocaleString("en")} in test mode)` : "";
+    return `Imported ${sum("keys")} keys${inTest} and ${sum("instances")} activations.${sync}`;
   });
 }
 
@@ -133,8 +149,9 @@ export async function deleteAllData(fd: FormData) {
       [t.id],
     );
     await refreshStanding(t.id);
+    (await cookies()).set(START_COOKIE, "", { path: "/dashboard", maxAge: 0 }); // a new account starts with the first question
     return "Deleted all keys and settings.";
-  });
+  }, false);
 }
 
 export async function connectStripeAccount(fd: FormData) {

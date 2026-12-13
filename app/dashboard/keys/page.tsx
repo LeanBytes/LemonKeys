@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { FilterSelect } from "@/components/filter-select";
-import { one } from "@/components/ui";
+import { Flash, one } from "@/components/ui";
 import { requireTenant } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { effectiveStatus } from "@/lib/license-api";
+import { IssueKey, products as productsOf } from "../parts";
 
 export const metadata = { title: "Keys", robots: { index: false } };
 
@@ -53,11 +54,20 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
     [t.id, like, (page - 1) * PAGE, product],
   );
   const more = rows.length > PAGE;
+  const catalog = await productsOf(t.id);
   const link = (p: number) => `/dashboard/keys?${new URLSearchParams({ q: search, product, page: String(p) })}`;
 
   return (
     <div className="space-y-6">
+      <Flash msg={one(sp.msg)} />
       <h1 className="text-2xl font-bold">License keys</h1>
+      <details>
+        <summary className="btn-light w-fit cursor-pointer list-none">Issue a key</summary>
+        <div className="card mt-3">
+          <p className="muted mb-4">For support cases, giveaways or press.</p>
+          <IssueKey products={catalog} />
+        </div>
+      </details>
       <form className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
           <input
