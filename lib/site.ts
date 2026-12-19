@@ -15,11 +15,11 @@ export const HEROKU_DEPLOY_URL = `https://www.heroku.com/deploy?template=${SOURC
 // MAINTENANCE=1: a holding page replaces the home page and the site's links. Sign-in, dashboard, docs, legal pages, buyer
 // pages, the License API and webhooks keep working. Read at build time, so switching it needs a redeploy.
 export const MAINTENANCE = process.env.MAINTENANCE === "1";
-export const UPDATED = "2026-12-11";
+export const UPDATED = "2026-12-14";
 export const UPDATED_LABEL = new Date(UPDATED).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
 
 export const SUMMARY =
-  `LemonKeys keeps Lemon Squeezy license keys working after Lemon Squeezy shuts down on March 31, 2027. It imports every key and activation in one click, answers the same License API (activate, validate, deactivate) so apps only change the hostname, and issues new keys from Stripe Managed Payments checkouts. Open source (AGPL-3.0), self-hostable, or hosted from €${PLANS.starter.eur}/month.`;
+  `LemonKeys keeps Lemon Squeezy license keys working after Lemon Squeezy shuts down on March 31, 2027. It imports every key and activation in one click, answers the same License API (activate, validate, deactivate) so apps only change the hostname, and issues new keys from Stripe (Managed Payments), Paddle, Polar or Dodo Payments checkouts. Open source (AGPL-3.0), self-hostable, or hosted from €${PLANS.starter.eur}/month.`;
 
 // Website pages, for the sitemap and llms.txt (docs pages come from lib/docs.ts).
 export const PAGES = [
@@ -41,25 +41,25 @@ export const PAGES = [
   },
   {
     path: "/license-key-management",
-    title: "License key management for apps sold with Stripe",
-    summary: "License keys for apps that never used Lemon Squeezy: issued at Stripe checkout, activation limits, License API.",
+    title: "License key management for apps sold with Stripe, Paddle, Polar or Dodo Payments",
+    summary: "License keys for apps that never used Lemon Squeezy: issued at checkout, activation limits, License API.",
   },
   { path: "/pricing", title: "Pricing", summary: "Hosted plans by number of keys; self-hosting is free." },
 ] as const;
 
 // Share images, served by app/og/[name]. Social sites cache them by URL: bump SHARE_VERSION after changing one or the design
 // in lib/og.tsx.
-export const SHARE_VERSION = 2;
+export const SHARE_VERSION = 3;
 export const SHARE_SIZE = { width: 1200, height: 630 };
 export const SHARE = {
   home: {
     alt: "LemonKeys: keep your Lemon Squeezy license keys working",
     headline: "Keep your Lemon Squeezy license keys working",
-    detail: "One-click import · same License API · keys from Stripe Managed Payments",
+    detail: "One-click import · same License API · new keys from your checkout",
   },
   "license-key-management": {
-    alt: "LemonKeys: license key management for apps you sell with Stripe",
-    headline: "License keys for apps you sell with Stripe",
+    alt: "LemonKeys: license key management for apps you sell with Stripe, Paddle, Polar or Dodo Payments",
+    headline: "License keys for the apps you sell",
     detail: "Keys at checkout · activation limits · open source",
   },
 };

@@ -1,6 +1,6 @@
 ---
 title: Quickstart without Lemon Squeezy
-description: Sell license keys for a new app with Stripe and hosted LemonKeys. Connect Stripe, add a product, add three License API calls to your app.
+description: Sell license keys for a new app with Stripe, Paddle, Polar or Dodo Payments and hosted LemonKeys. Connect your payment provider, add a product, add three License API calls to your app.
 ---
 
 For apps that never used Lemon Squeezy. When the dashboard asks whether you want to migrate, choose **Start from scratch**:
@@ -11,15 +11,15 @@ the checklist then shows these steps.
 [Continue with GitHub](/login), or sign up with your email address. The first 14 days are free; pick a plan in the dashboard
 before they end. Plans are priced by valid keys; see [pricing](/pricing).
 
-## 2. Connect Stripe
+## 2. Connect your payment provider
 
-Create a restricted key with **Create one in Stripe**, paste it and choose **Connect Stripe**. LemonKeys registers a webhook in
-your Stripe account and follows your Checkout Sessions and Payment Links, with or without Stripe Managed Payments.
-[Stripe key issuing](/docs/stripe-key-issuing) has the details.
+Pick Stripe, Paddle, Polar or Dodo Payments, create an API key with **Create one in …**, paste it and choose **Connect**.
+LemonKeys registers a webhook in your account and follows your checkouts.
+[Selling keys](/docs/payment-providers) has the permissions each key needs.
 
 ## 3. Add your products
 
-Under **Add your products**, add one product per thing you sell. Pick the Stripe product it is **Sold on Stripe as**, how many
+Under **Add your products**, add one product per thing you sell. Pick what it is **Sold as** at your provider, how many
 devices a key may activate (blank: unlimited) and how many days it stays valid (blank: forever, or until the subscription
 ends). Every paid checkout of a linked product gets a key, emailed to the buyer.
 
@@ -51,8 +51,8 @@ parameter, response and error: [License API reference](/docs/license-api).
 Issue yourself a key on the **Keys** page under **Issue a key** and activate it from a debug build. The checklist ticks off the last step
 when the first license check from your app arrives.
 
-To show buyers their key right after payment, set your Checkout or Payment Link success URL as described in
-[show the key after checkout](/docs/stripe-key-issuing#show-the-key-after-checkout).
+To show buyers their key right after payment, send them to your claim page as described in
+[show the key after checkout](/docs/payment-providers#show-the-key-after-checkout).
 
 ## 6. Write the key email
 

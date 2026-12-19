@@ -24,7 +24,7 @@ export default function Dpa() {
       <h2>1. What we do, and for how long</h2>
       <p>
         We store your license keys and the buyer data that comes with them, import and sync them from Lemon Squeezy, issue keys for
-        your Stripe sales, answer your apps&apos; license checks, and email keys to your buyers. We do this for as long as your account
+        your Stripe, Paddle, Polar and Dodo Payments sales, answer your apps&apos; license checks, and email keys to your buyers. We do this for as long as your account
         exists, and then delete the data as section 9 says.
       </p>
 
@@ -101,7 +101,7 @@ export default function Dpa() {
         <li>The database and the application run in Frankfurt, Germany.</li>
         <li>Every connection is encrypted with TLS, including the one between the application and the database.</li>
         <li>
-          The database is encrypted at rest. Lemon Squeezy and Stripe API keys are encrypted again (AES-256-GCM) with a key kept
+          The database is encrypted at rest. Lemon Squeezy and payment-provider API keys are encrypted again (AES-256-GCM) with a key kept
           outside the database.
         </li>
         <li>

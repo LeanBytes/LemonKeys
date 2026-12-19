@@ -52,7 +52,7 @@ The image is built for amd64 and arm64 on every release. To change the host port
 
 ## Put it behind https
 
-Lemon Squeezy and Stripe only deliver webhooks to https URLs, and your app should call the License API over https. Any reverse
+Lemon Squeezy and the payment providers only deliver webhooks to https URLs, and your app should call the License API over https. Any reverse
 proxy works. With [Caddy](https://caddyserver.com), which fetches the TLS certificate itself, this is the whole configuration:
 
 ```txt title="Caddyfile"

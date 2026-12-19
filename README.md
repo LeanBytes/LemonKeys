@@ -9,9 +9,9 @@ March 31, 2027 and its successor, Stripe Managed Payments, has no license keys. 
   parameters, same JSON, same 404/422 bodies, same CORS. Apps change only the hostname.
 - **Runs in parallel with Lemon Squeezy**: registers `license_key_created` / `license_key_updated`
   webhooks, and fetches activations made on Lemon Squeezy the first time a device checks in.
-- **Issues new keys from Stripe Managed Payments**: the seller connects their own Stripe account;
+- **Issues new keys from Stripe, Paddle, Polar or Dodo Payments**: the seller connects their own account;
   paid checkouts get a key (same product/variant IDs), emailed to the buyer and shown on a claim page.
-  Ended subscriptions expire keys, full refunds disable them.
+  Ended subscriptions expire keys, full refunds of one-time purchases disable them.
 - **Hosted or self-hosted**: hosted plans (€9 / 1k valid keys, €29 / 10k, €99 / 50k, 14-day trial) are billed through
   Stripe Managed Payments; self-hosting is free under AGPL-3.0.
 
@@ -92,9 +92,9 @@ app. Managed Payments must be activated in the Stripe Dashboard.
 
 | Variable | Purpose |
 | --- | --- |
-| `APP_URL` | Public URL. With `https`, Lemon Squeezy and Stripe webhooks are registered automatically. |
+| `APP_URL` | Public URL. With `https`, Lemon Squeezy and payment-provider webhooks are registered automatically. |
 | `DATABASE_URL` | Postgres. Supabase: the transaction pooler string (port 6543) as copied; TLS is added and verified. |
-| `ENCRYPTION_KEY` | Encrypts stored Lemon Squeezy / Stripe API keys and signs the owner session. Never change it after setup. |
+| `ENCRYPTION_KEY` | Encrypts stored Lemon Squeezy and payment-provider API keys and signs the owner session. Never change it after setup. |
 | `OWNER_PASSWORD` | Self-hosted only: the owner's login, at least 12 characters. Changing it signs out all sessions. |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Hosted only: Supabase Auth. Unset = self-hosted mode. |
 | `SMTP_URL`, `MAIL_FROM` | Key emails to buyers. Any SMTP provider, e.g. Resend: `smtps://resend:re_…@smtp.resend.com:465`. Sellers set sender name, reply-to, subject and text per account. |
@@ -124,7 +124,7 @@ app. Managed Payments must be activated in the Stripe Dashboard.
 | --- | --- |
 | `lib/license-api.ts`, `app/v1/licenses/[action]/route.ts` | Lemon Squeezy-compatible License API |
 | `lib/lemonsqueezy.ts`, `app/api/webhooks/lemonsqueezy/` | Import, re-sync, LS webhooks |
-| `lib/issuing.ts`, `app/api/webhooks/stripe/`, `app/claim/` | Keys from the seller's Stripe checkouts |
+| `lib/sales.ts`, `lib/issuing.ts`, `app/api/webhooks/[provider]/`, `app/claim/` | Keys from the seller's Stripe, Paddle, Polar or Dodo Payments checkouts |
 | `lib/billing.ts`, `app/api/webhooks/billing/` | LemonKeys plans, trial, grace period, moving up a plan |
 | `app/dashboard/` | Seller dashboard (server actions, no client JS) |
 | `app/(site)/` | SEO website, plus `sitemap.ts`, `robots.ts`, `llms.txt`, `pricing.md` |
@@ -143,4 +143,4 @@ app. Managed Payments must be activated in the Stripe Dashboard.
 
 ## License
 
-[AGPL-3.0](LICENSE). Not affiliated with Lemon Squeezy or Stripe.
+[AGPL-3.0](LICENSE). Not affiliated with Lemon Squeezy, Stripe, Paddle, Polar or Dodo Payments.

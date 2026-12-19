@@ -28,7 +28,7 @@ export default function Terms() {
       <h2>3. What LemonKeys does</h2>
       <p>
         LemonKeys stores your license keys and answers your apps&apos; license checks in the format of the Lemon Squeezy License API.
-        It imports keys from Lemon Squeezy and keeps them in sync, and it issues keys for sales made through your Stripe account.
+        It imports keys from Lemon Squeezy and keeps them in sync, and it issues keys for sales made through your Stripe, Paddle, Polar or Dodo Payments account.
       </p>
       <p>
         <strong>Open source.</strong> The source code of LemonKeys is published under the{" "}
@@ -59,7 +59,7 @@ export default function Terms() {
       <h2>6. Trial, limits and the grace period</h2>
       <p>
         New accounts can use LemonKeys free for {TRIAL_DAYS} days. After that, importing keys and creating keys or products need an
-        active plan. Keys that arrive through Lemon Squeezy webhooks and Stripe checkouts are always stored, so no buyer loses a key.
+        active plan. Keys that arrive through Lemon Squeezy webhooks and your payment provider&apos;s checkouts are always stored, so no buyer loses a key.
       </p>
       <p>
         Plans are priced by valid keys: keys that can still be activated or validated, not counting test-mode keys. If your valid keys exceed your plan, we move
@@ -82,8 +82,8 @@ export default function Terms() {
         privacy policy.
       </p>
       <p>
-        <strong>Connected accounts.</strong> We store the Lemon Squeezy and Stripe API keys you give us encrypted, and use them only to
-        import and sync keys, list your products, read checkouts and register webhooks. You can disconnect them at any time. We delete the Lemon Squeezy
+        <strong>Connected accounts.</strong> We store the Lemon Squeezy and payment-provider API keys you give us encrypted, and use them only to
+        import and sync keys, list your products, read checkouts and register and remove webhooks. You can disconnect them at any time. We delete the Lemon Squeezy
         API key after April 30, 2027.
       </p>
       <p>

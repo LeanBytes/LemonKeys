@@ -1,0 +1,83 @@
+---
+title: Selling keys with Stripe, Paddle, Polar or Dodo Payments
+description: Connect your payment provider so every paid checkout of a linked product gets a license key. Works with Stripe (with or without Managed Payments), Paddle, Polar and Dodo Payments. Imported Lemon Squeezy products keep their IDs.
+---
+
+Your payment provider handles payment, tax and receipts. LemonKeys listens to its webhooks and issues the license keys, with
+the product IDs your app already checks. Connect the provider you sell with; test-mode and sandbox accounts work next to live
+ones, and their keys answer `"test_mode": true`.
+
+## Connect your payment provider
+
+1. In the dashboard, open **Settings → Payment providers** (or the **Connect your payment provider** step) and pick your
+   provider.
+2. Choose **Create one in …**, create an API key with the permissions below, paste it and choose **Connect**.
+
+| Provider      | Key                                                                                                                                                                              | Permissions                                                                          |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Stripe        | [Restricted key](https://dashboard.stripe.com/apikeys/create?name=LemonKeys&permissions%5B0%5D=rak_checkout_session_read&permissions%5B1%5D=rak_webhook_write) (`rk_…`)          | Checkout Sessions: Read, Webhook Endpoints: Write                                    |
+| Paddle        | API key (`pdl_…`), under [Developer tools → Authentication](https://vendors.paddle.com/authentication-v2)                                                                        | Notification settings: Write; Transactions, Customers, Products: Read                |
+| Polar         | Organization access token (`polar_oat_…`), under [Settings](https://polar.sh/to/dashboard/settings)                                                                              | `webhooks:read`, `webhooks:write`, `orders:read`, `checkouts:read`, `products:read` |
+| Dodo Payments | API key (`dodo_…`), under [Developer → API Keys](https://app.dodopayments.com/developer/api-keys)                                                                                | Webhooks: Write; Payments, Subscriptions, Products: Read                             |
+
+LemonKeys creates the webhook in your account, and removes it again when you disconnect. Webhooks need a public https URL.
+While developing on your own machine, Stripe can still reach you: the dashboard asks for a **Webhook signing secret**, so run
+`stripe listen --forward-to localhost:3000/api/webhooks/stripe/<account-id>` and paste the `whsec_…` secret it prints.
+
+Polar and Dodo Payments can issue license keys of their own. Leave that off for linked products, or buyers get two keys.
+
+## Link your products
+
+Each product is a row under **Link your products** (**Add your products** if you started without Lemon Squeezy). Pick what
+sells it in **Sold as** and choose **Save**. The list shows the products of every connected account. Only checkouts of linked
+products get keys; anything else in the cart is left alone.
+
+- **Imported from Lemon Squeezy:** every variant is a row. New keys carry the same store, product and variant IDs as the keys
+  you sold on Lemon Squeezy, so your app's `meta.product_id` checks keep passing.
+- **Added in LemonKeys:** use **Add a product**. Each product gets its own `product_id`, shown under its name; your app checks
+  it.
+
+Per row you also set **Activations** (blank means unlimited) and **Valid for (days)** (blank means forever, or until the
+subscription ends). If LemonKeys can't list your products, **Sold as** takes the ID instead: a Stripe product (`prod_…`) or
+price (`price_…`), a Paddle product (`pro_…`) or price (`pri_…`), a Polar product ID, or a Dodo Payments product (`pdt_…`).
+
+## What happens on each event
+
+| Provider      | New purchase: one key per linked product, emailed to the buyer          | Subscription ended: its keys expire              | Full refund of a one-time purchase: its key is disabled   |
+| ------------- | ----------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------- |
+| Stripe        | `checkout.session.completed`, `checkout.session.async_payment_succeeded` | `customer.subscription.deleted`                  | `charge.refunded`                                         |
+| Paddle        | `transaction.completed` from a checkout or the API                       | `subscription.canceled`                          | `adjustment.created` or `adjustment.updated`, once approved |
+| Polar         | `order.paid` for a purchase or a new subscription                        | `subscription.revoked`                           | `order.refunded` with status `refunded`                   |
+| Dodo Payments | `payment.succeeded` for one-time purchases, `subscription.active`        | `subscription.cancelled`, `subscription.expired` | `refund.succeeded` that isn't partial                     |
+
+- **Renewals issue nothing new:** a subscription keeps the key it started with until it ends.
+- **Retries are safe:** each purchase is issued once, however often the provider delivers the event.
+- **Quantity above 1** gives one key whose activation limit is multiplied by the quantity (seats on Polar).
+- **Failed emails** make the webhook fail, so the provider retries it and the email is sent again.
+
+## Show the key after checkout
+
+Send buyers to your claim page after they pay. It shows the key at once, issues it if the webhook hasn't arrived yet, and
+reloads every few seconds while the payment is still processing. Use your own domain when self-hosted; the exact value for
+your account is in **Settings → Payment providers → Show the key right after checkout**.
+
+- **Stripe:** success URL of your Checkout or Payment Link:
+  `https://lemonkeys.io/claim/<account-id>?session_id={CHECKOUT_SESSION_ID}`
+- **Polar:** success URL of your checkout link or session: `https://lemonkeys.io/claim/<account-id>?checkout_id={CHECKOUT_ID}`
+- **Dodo Payments:** return URL of your checkout session, or `redirect_url` of a payment link:
+  `https://lemonkeys.io/claim/<account-id>`. Dodo Payments adds the payment or subscription ID itself.
+- **Paddle:** Paddle adds nothing to a success URL, so leave `successUrl` unset and redirect from Paddle.js instead:
+
+```js
+Paddle.Initialize({
+  token: "live_…",
+  eventCallback: (e) => {
+    if (e.name === "checkout.completed")
+      location.href = "https://lemonkeys.io/claim/<account-id>?transaction_id=" + e.data.transaction_id;
+  },
+});
+```
+
+## Issue a key by hand
+
+For support cases, giveaways or press, use **Issue a key** on the **Keys** page and optionally email it to the recipient.

@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/self-hosting", destination: "/docs/self-hosting", permanent: true },
+      { source: "/docs/stripe-key-issuing", destination: "/docs/payment-providers", permanent: true },
+      { source: "/docs/stripe-key-issuing.md", destination: "/docs/payment-providers.md", permanent: true },
       // docs.lemonkeys.io is only an alias: one domain keeps all search authority
       {
         source: "/:path*",

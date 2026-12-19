@@ -7,7 +7,7 @@ const [starter, growth, scale] = Object.values(PLANS);
 const n = (keys: number) => keys.toLocaleString("en");
 
 const TITLE = `LemonKeys pricing: from €${starter.eur}/month, or free to self-host`;
-const LEAD = `Hosted plans are priced by valid license keys, the keys that can still be activated or validated: €${starter.eur}/month up to ${n(starter.keys)}, €${growth.eur}/month up to ${n(growth.keys)}, €${scale.eur}/month up to ${n(scale.keys)}. Expired and disabled keys are stored free. Every plan includes the one-click Lemon Squeezy import, the compatible License API, webhooks and Stripe key issuing. Try it free for ${TRIAL_DAYS} days; self-hosting is free.`;
+const LEAD = `Hosted plans are priced by valid license keys, the keys that can still be activated or validated: €${starter.eur}/month up to ${n(starter.keys)}, €${growth.eur}/month up to ${n(growth.keys)}, €${scale.eur}/month up to ${n(scale.keys)}. Expired and disabled keys are stored free. Every plan includes the one-click Lemon Squeezy import, the compatible License API, webhooks and key issuing for Stripe, Paddle, Polar and Dodo Payments. Try it free for ${TRIAL_DAYS} days; self-hosting is free.`;
 
 export const metadata = pageMeta("/pricing", TITLE, LEAD);
 
@@ -56,7 +56,7 @@ export default function Pricing() {
         <li>One-click import of keys, activations, customers and product variants from Lemon Squeezy</li>
         <li>The Lemon Squeezy-compatible License API: activate, validate, deactivate</li>
         <li>Lemon Squeezy webhooks for running both services in parallel</li>
-        <li>New keys from your Stripe Managed Payments checkouts, emailed to buyers</li>
+        <li>New keys from your Stripe, Paddle, Polar or Dodo Payments checkouts, emailed to buyers</li>
         <li>Unlimited activations and API calls</li>
       </ul>
 
@@ -72,7 +72,7 @@ export default function Pricing() {
           ],
           [
             "What happens when I go over my plan's key limit?",
-            `Nothing stops. New keys from Lemon Squeezy webhooks and Stripe checkouts are always stored, and every key keeps validating. Your plan moves up to the one that holds your keys, billed from your next renewal, and we email you about it. Above ${n(scale.keys)} valid keys we agree on a price with you.`,
+            `Nothing stops. New keys from Lemon Squeezy webhooks and your payment provider's checkouts are always stored, and every key keeps validating. Your plan moves up to the one that holds your keys, billed from your next renewal, and we email you about it. Above ${n(scale.keys)} valid keys we agree on a price with you.`,
           ],
           [
             "What happens if I cancel or don't pay?",

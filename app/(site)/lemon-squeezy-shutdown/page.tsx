@@ -86,7 +86,7 @@ export default function Shutdown() {
           users install updates slowly. The earlier it ships, the fewer installs are still pointed at Lemon Squeezy on March 31.
         </li>
         <li>
-          <strong>You need a way to issue keys for new Stripe sales.</strong> Managed Payments takes the payment; something else
+          <strong>You need a way to issue keys for new sales.</strong> Managed Payments takes the payment; something else
           has to create and deliver the key. Lemon Squeezy points sellers to{" "}
           <a href={SRC.comparison}>“a fulfillment or licensing app, or build your own integration.”</a>
         </li>
@@ -95,7 +95,7 @@ export default function Shutdown() {
       <h2>Your options</h2>
       <h3>Build your own license server</h3>
       <p>
-        Export keys and activations through the Lemon Squeezy API, host an activation API, handle Stripe webhooks idempotently,
+        Export keys and activations through the Lemon Squeezy API, host an activation API, handle your payment provider&apos;s webhooks idempotently,
         generate and email keys, and keep subscription and refund states in sync. Full control, and a few weeks of work plus
         on-call duty for the endpoint every one of your installs depends on.
       </p>
@@ -108,17 +108,17 @@ export default function Shutdown() {
       <h3>Use a Lemon Squeezy-compatible License API</h3>
       <p>
         <Link href="/">LemonKeys</Link> imports keys and activations with their original IDs, answers the same{" "}
-        <code>/v1/licenses/*</code> endpoints with the same JSON, and issues new keys from Stripe Managed Payments checkouts. The
-        change in your app is the hostname. It&apos;s open source, so you can also run it yourself.{" "}
+        <code>/v1/licenses/*</code> endpoints with the same JSON, and issues new keys from Stripe, Paddle, Polar and Dodo Payments
+        checkouts. The change in your app is the hostname. It&apos;s open source, so you can also run it yourself.{" "}
         <Link href="/migrate-from-lemon-squeezy">See the migration guide</Link>.
       </p>
 
       <h2>Checklist before March 31, 2027</h2>
       <ul>
-        <li>Start the Stripe Managed Payments migration by mid-January 2027</li>
+        <li>Start the move to Stripe Managed Payments, or another payment provider, by mid-January 2027</li>
         <li>Move license keys and activations to their new home</li>
         <li>Ship app updates that validate against the new License API host</li>
-        <li>Set up key issuing for purchases made through Stripe</li>
+        <li>Set up key issuing for purchases made through your new payment provider</li>
         <li>Export the orders, customers and subscriptions you need for your records</li>
         <li>Replace checkout links, embeds and webhooks that point at Lemon Squeezy</li>
       </ul>
