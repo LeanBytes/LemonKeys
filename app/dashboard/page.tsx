@@ -7,6 +7,7 @@ import { day, Flash, one } from "@/components/ui";
 import { hosted, requireTenant, type Tenant } from "@/lib/auth";
 import { billingEnabled, capOf, isPlan, keysLabel, PLANS, trialEnds } from "@/lib/billing";
 import { appPrompt, newAppPrompt, productIds } from "@/lib/prompts";
+import { connectionsOf } from "@/lib/sales";
 import { START_COOKIE } from "@/lib/site";
 import { chooseStart } from "./actions";
 import { CheckKey } from "./check-key";
@@ -16,10 +17,10 @@ import {
   type Counts,
   LsImportForm,
   lsSummary,
+  Payments,
   PlanPicker,
   ProductList,
   products as productsOf,
-  StripeConnect,
 } from "./parts";
 
 export const metadata = { title: "Dashboard", robots: { index: false } };
@@ -63,9 +64,10 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
   const msg = one((await searchParams).msg);
   const c = await counts(t.id);
   const products = await productsOf(t.id);
+  const conns = await connectionsOf(t.id);
   const picked = (await cookies()).get(START_COOKIE)?.value;
   const fromLs = c.imported > 0 || t.ls_synced_at !== null || !!t.ls_api_key || !!t.ls_test_api_key;
-  const hasData = fromLs || products.length > 0 || !!t.stripe_api_key;
+  const hasData = fromLs || products.length > 0 || conns.length > 0;
   if (!picked && !hasData) return <Choice msg={msg} />;
   const fresh = picked ? picked === "fresh" : !fromLs;
 
@@ -113,11 +115,11 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
       </>
     ),
   });
-  const connectStep: Step = { title: "Connect Stripe", done: !!t.stripe_api_key, body: <StripeConnect t={t} /> };
+  const connectStep: Step = { title: "Connect your payment provider", done: conns.length > 0, body: <Payments t={t} conns={conns} /> };
   const linkStep: Step = {
     title: fresh ? "Add your products" : "Link your products",
-    done: products.some((p) => p.stripe_ref),
-    body: <ProductList t={t} products={products} />,
+    done: products.some((p) => p.sale_ref),
+    body: <ProductList products={products} conns={conns} />,
   };
 
   const lists: [string, Step[]][] = fresh
@@ -148,7 +150,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
             ...(billingEnabled ? [planStep] : []),
           ],
         ],
-        ["Sell new keys with Stripe", [connectStep, linkStep]],
+        ["Sell new keys", [connectStep, linkStep]],
       ];
   if (lists.every(([, steps]) => steps.every((s) => s.done))) return <Overview t={t} c={c} msg={msg} trial={trial} />;
 
@@ -174,7 +176,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
 function Choice({ msg }: { msg: string }) {
   const options = [
     ["ls", "Migrate from Lemon Squeezy", "Import your license keys. Your apps keep working."],
-    ["fresh", "Start from scratch", "Sell license keys with Stripe and check them in your app."],
+    ["fresh", "Start from scratch", "Sell license keys with Stripe, Paddle, Polar or Dodo Payments and check them in your app."],
   ] as const;
   return (
     <div className="mx-auto max-w-3xl space-y-8 py-6">

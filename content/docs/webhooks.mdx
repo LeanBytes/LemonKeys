@@ -1,6 +1,6 @@
 ---
 title: Webhooks
-description: The webhook endpoints LemonKeys receives from Lemon Squeezy and Stripe, how they are verified, and which events they handle.
+description: The webhook endpoints LemonKeys receives from Lemon Squeezy, Stripe, Paddle, Polar and Dodo Payments, how they are verified, and which events they handle.
 ---
 
 LemonKeys registers these webhooks for you when the instance has a public https `APP_URL`.
@@ -15,16 +15,16 @@ LemonKeys registers these webhooks for you when the instance has a public https 
 - **Handling:** LemonKeys re-reads the key from the Lemon Squeezy API (the payload has no variant names), so duplicate or
   retried deliveries are harmless.
 
-## Stripe (key issuing)
+## Payment providers (key issuing)
 
-`POST /api/webhooks/stripe/<account-id>`
+`POST /api/webhooks/<provider>/<account-id>`, where `<provider>` is `stripe`, `paddle`, `polar` or `dodo`
 
-- **Events:** `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.deleted`,
-  `charge.refunded`
-- **Verification:** the `Stripe-Signature` header, checked with the endpoint secret stored when you connected Stripe. Invalid
-  signatures get `400`.
-- **Handling:** see [Stripe key issuing](/docs/stripe-key-issuing#what-happens-on-each-event). Processing errors return `500`,
-  so Stripe retries.
+- **Events:** see [what happens on each event](/docs/payment-providers#what-happens-on-each-event).
+- **Verification:** the provider's signature, checked with the secret stored when you connected it: the `Stripe-Signature`
+  header for Stripe, `Paddle-Signature` for Paddle, and the Standard Webhooks headers (`webhook-id`, `webhook-timestamp`,
+  `webhook-signature`) for Polar and Dodo Payments. Signatures older than 5 minutes or invalid get `400`. A live and a
+  test-mode account of the same provider share the URL; the secret that verifies tells them apart.
+- **Handling:** duplicate or retried deliveries are harmless. Processing errors return `500`, so the provider retries.
 
 ## Stripe (hosted billing)
 

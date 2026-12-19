@@ -42,7 +42,7 @@ export default function Privacy() {
       <p>
         <strong>What we store.</strong> Your email address. If you sign in with GitHub, the profile details GitHub passes on, such as
         your user name. The store details you enter: sender name, reply-to address and key email text. Your plan and its status. The
-        Lemon Squeezy and Stripe API keys you connect, encrypted.
+        Lemon Squeezy and payment-provider API keys you connect, encrypted.
       </p>
       <p>
         <strong>Signing in.</strong> Sign-ins are recorded with IP address and browser to keep accounts secure. Cookies keep you
@@ -70,8 +70,8 @@ export default function Privacy() {
       <p>
         Sellers keep their license keys with us together with the buyer details that come with them: name, email address, order and
         customer numbers, the product bought, and the activations an app reports, with the device name and date. Sellers bring this
-        in from Lemon Squeezy or Stripe, or enter it themselves. When a seller sells through Stripe, we read the checkout to issue the
-        key and email it to the buyer.
+        in from Lemon Squeezy, Stripe, Paddle, Polar or Dodo Payments, or enter it themselves. When a seller sells through Stripe,
+        Paddle, Polar or Dodo Payments, we read the checkout to issue the key and email it to the buyer.
       </p>
       <p>
         For this data we act for the seller, under our <Link href="/dpa">data processing agreement</Link> and only on the
@@ -100,8 +100,8 @@ export default function Privacy() {
         requires.
       </p>
       <p>
-        The Lemon Squeezy and Stripe accounts you connect are yours. We use the API keys you give us only to read your keys,
-        products and checkouts, and to register the webhooks LemonKeys needs.
+        The Lemon Squeezy and payment-provider accounts you connect are yours. We use the API keys you give us only to read your keys,
+        products and checkouts, and to register and remove the webhooks LemonKeys needs.
       </p>
 
       <h2>7. Your rights</h2>

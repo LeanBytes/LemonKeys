@@ -1,21 +1,17 @@
-// Buyer-facing success page: Checkout redirects here with ?session_id={CHECKOUT_SESSION_ID}.
+// Buyer-facing success page: the payment provider's checkout sends buyers here with the order's ID in the URL.
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { one } from "@/components/ui";
 import { hosted, type Tenant } from "@/lib/auth";
 import { q } from "@/lib/db";
-import { fulfillCheckout, tenantStripe } from "@/lib/issuing";
+import { claim } from "@/lib/sales";
 
-// The session id in the URL is the secret: keep it out of search results and Referer headers.
+// The order's ID in the URL is the secret: keep it out of search results and Referer headers.
 export const metadata = { title: "Your license key", robots: { index: false }, referrer: "no-referrer" as const };
 
 export default async function Claim({ params, searchParams }: PageProps<"/claim/[tenant]">) {
   const { tenant } = await params;
-  const sessionId = one((await searchParams).session_id);
   const [t] = await q<Tenant>("select * from tenants where id = $1", [tenant]);
-  const stripe = t && tenantStripe(t);
-  if (!stripe || !sessionId.startsWith("cs_")) notFound();
-  const result = await fulfillCheckout(t, stripe, sessionId).catch(() => null);
+  const result = t && (await claim(t, await searchParams).catch(() => null));
   if (!result) notFound();
 
   return (
@@ -23,7 +19,11 @@ export default async function Claim({ params, searchParams }: PageProps<"/claim/
       <p className="muted">{t.store_name ?? "Your purchase"}</p>
       <h1 className="mt-2 text-2xl font-bold">Thanks for your purchase!</h1>
       {result.pending ? (
-        <p className="mt-6">Your payment is still processing. We&apos;ll email your license key as soon as it clears.</p>
+        <>
+          {/* Most payments clear within seconds: look again until the key is there. */}
+          <meta httpEquiv="refresh" content="5" />
+          <p className="mt-6">Your payment is still processing. We&apos;ll email your license key as soon as it clears.</p>
+        </>
       ) : result.keys.length === 0 ? (
         // Nothing in the purchase is linked to a LemonKeys product, so no key will follow by email either.
         <p className="mt-6">

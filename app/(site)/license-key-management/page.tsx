@@ -6,16 +6,16 @@ import { API_BASE, pageMeta, SITE_URL, SOURCE_URL, UPDATED, UPDATED_LABEL } from
 import { Faq } from "../content";
 
 const PATH = "/license-key-management";
-const TITLE = "License key management for apps sold with Stripe";
-const DESCRIPTION = `Issue, activate and validate license keys for desktop apps, plugins and CLIs. Link a product to Stripe and every paid checkout gets a key by email. Open source; hosted from €${PLANS.starter.eur}/month.`;
+const TITLE = "License key management for apps sold with Stripe, Paddle, Polar or Dodo Payments";
+const DESCRIPTION = `Issue, activate and validate license keys for desktop apps, plugins and CLIs. Link a product on Stripe, Paddle, Polar or Dodo Payments and every paid checkout gets a key by email. Open source; hosted from €${PLANS.starter.eur}/month.`;
 
 export const metadata = pageMeta(PATH, TITLE, DESCRIPTION, "license-key-management");
 
 const STEPS = [
-  ["Connect Stripe", "Paste a restricted key with two permissions. LemonKeys then follows your Checkout Sessions and Payment Links."],
+  ["Connect your payment provider", "Paste an API key from Stripe, Paddle, Polar or Dodo Payments. LemonKeys registers a webhook and follows your checkouts."],
   [
     "Add your products",
-    "Pick the Stripe product each one is sold as, how many devices a key may activate and how many days it stays valid. Every paid checkout of a linked product gets a key, emailed to the buyer and, if you like, shown on your success page.",
+    "Pick the product each one is sold as at your payment provider, how many devices a key may activate and how many days it stays valid. Every paid checkout of a linked product gets a key, emailed to the buyer and, if you like, shown on your success page.",
   ],
   [
     "Call the License API",
@@ -25,7 +25,7 @@ const STEPS = [
 
 const FEATURES = [
   ["Activation limits", "A key activates on as many devices as its product allows. Customers free a device by deactivating, and you can remove activations in the dashboard."],
-  ["Subscriptions and refunds", "When a Stripe subscription ends, its key expires. A full refund of a one-time purchase disables the key."],
+  ["Subscriptions and refunds", "When a subscription ends, its key expires. A full refund of a one-time purchase disables the key."],
   ["Keys by email", "Sent under your store name with your support address as reply-to, with a subject and text you write."],
   ["Keys by hand", "Issue keys for support cases, giveaways or press. Disable a key or change its activation limit at any time."],
   ["Lemon Squeezy-compatible", "The License API matches Lemon Squeezy's, so code and tutorials written for it work once you change the hostname."],
@@ -33,7 +33,7 @@ const FEATURES = [
 ];
 
 const OPTIONS: [string, string, string, string, string][] = [
-  ["Payments", "Your Stripe account, Managed Payments included", "Your Stripe account", "Move to the platform", "Your provider, through an integration"],
+  ["Payments", "Your Stripe, Paddle, Polar or Dodo Payments account", "Your payment provider", "Move to the platform", "Your provider, through an integration"],
   ["Work in your app", "Three HTTPS calls", "Three HTTPS calls and the server behind them", "The platform's license API", "The service's API or SDK"],
   ["Key emails, subscription ends, refunds", "Built in", "You build them", "Built in", "Varies"],
   ["Self-hostable", "Yes, free (AGPL-3.0)", "Yes", "Usually not", "Varies"],
@@ -43,7 +43,7 @@ const OPTIONS: [string, string, string, string, string][] = [
 const FAQ: [string, string][] = [
   [
     "How do I add license keys to my app?",
-    "Connect your Stripe account in LemonKeys and add a product linked to the Stripe product you sell, so every paid checkout issues a key and emails it to the buyer. In your app, send the key and a device name to POST /v1/licenses/activate on first launch and store the instance ID you get back. On later launches, call /v1/licenses/validate with both, and accept the key only if meta.product_id matches your product's ID from the dashboard.",
+    "Connect your Stripe, Paddle, Polar or Dodo Payments account in LemonKeys and add a product linked to the product you sell there, so every paid checkout issues a key and emails it to the buyer. In your app, send the key and a device name to POST /v1/licenses/activate on first launch and store the instance ID you get back. On later launches, call /v1/licenses/validate with both, and accept the key only if meta.product_id matches your product's ID from the dashboard.",
   ],
   [
     "Can Stripe generate license keys?",
@@ -51,7 +51,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "What happens when a subscription ends or a buyer gets a refund?",
-    "When a Stripe subscription ends, LemonKeys marks its key as expired. A full refund of a one-time purchase disables the key. In both cases validation answers valid: false, so your app can lock its paid features.",
+    "When a subscription ends, LemonKeys marks its key as expired. A full refund of a one-time purchase disables the key. In both cases validation answers valid: false, so your app can lock its paid features.",
   ],
   [
     "Does my app need to check which product a key is for?",
@@ -63,7 +63,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "Do I need a Lemon Squeezy account?",
-    "No. Lemon Squeezy compatibility only matters if you move keys from there. New apps connect Stripe, add products in LemonKeys and call the License API.",
+    "No. Lemon Squeezy compatibility only matters if you move keys from there. New apps connect Stripe, Paddle, Polar or Dodo Payments, add products in LemonKeys and call the License API.",
   ],
   [
     "Is LemonKeys open source?",
@@ -136,10 +136,10 @@ export default function LicenseKeyManagement() {
           <div className="mt-8 grid items-center gap-10 lg:grid-cols-[1.15fr_1fr]">
             <div>
               <h1 className="text-5xl font-bold tracking-tight text-balance sm:text-6xl">
-                License key management for apps you sell with Stripe
+                License key management for apps you sell with Stripe, Paddle, Polar or Dodo Payments
               </h1>
               <p className="mt-6 text-lg leading-8 text-zinc-700">
-                Link your products to Stripe and every paid checkout gets a license key, emailed to the buyer. Your app activates it on first launch and validates it
+                Link your products on Stripe, Paddle, Polar or Dodo Payments and every paid checkout gets a license key, emailed to the buyer. Your app activates it on first launch and validates it
                 after that, and LemonKeys enforces activation limits, expiry and refunds. Self-host it for free, or let us run it.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
@@ -172,7 +172,7 @@ export default function LicenseKeyManagement() {
           A license key server issues a unique key for each purchase and answers your app when it checks one. The app activates the
           key once per device and validates it on later launches. The server counts devices against the key&apos;s activation limit
           and rejects keys that have expired or been disabled, for example after a refund. LemonKeys is an open-source license key
-          server that issues keys from your Stripe checkouts.
+          server that issues keys from your Stripe, Paddle, Polar or Dodo Payments checkouts.
         </p>
         <p className="muted mt-2">
           Updated <time dateTime={UPDATED}>{UPDATED_LABEL}</time>
@@ -192,7 +192,7 @@ export default function LicenseKeyManagement() {
         </ol>
         <p className="muted mt-4">
           Every endpoint, parameter and error: the <Link href="/docs/license-api" className="underline">License API reference</Link>.
-          Stripe setup: <Link href="/docs/stripe-key-issuing" className="underline">issuing keys from Stripe</Link>.
+          Setup per provider: <Link href="/docs/payment-providers" className="underline">Stripe, Paddle, Polar and Dodo Payments</Link>.
         </p>
       </section>
 
@@ -268,7 +268,7 @@ export default function LicenseKeyManagement() {
       <div className="mx-auto max-w-3xl px-6 pb-16">
         <aside className="rounded-2xl bg-lemon-50 p-8 ring-1 ring-lemon-200">
           <p className="text-xl font-bold">Add license keys to your app</p>
-          <p className="mt-2 text-zinc-700">Connect Stripe, add a product, make three API calls.</p>
+          <p className="mt-2 text-zinc-700">Connect your payment provider, add a product, make three API calls.</p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link href="/login" className="btn-lemon">
               Get started

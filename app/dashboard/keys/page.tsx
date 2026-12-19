@@ -4,6 +4,7 @@ import { Flash, one } from "@/components/ui";
 import { requireTenant } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { effectiveStatus } from "@/lib/license-api";
+import { PROVIDERS } from "@/lib/sales";
 import { IssueKey, products as productsOf } from "../parts";
 
 export const metadata = { title: "Keys", robots: { index: false } };
@@ -18,7 +19,7 @@ const PILLS: Record<string, string> = {
 };
 // Each customer keeps one color, picked from their email.
 const AVATARS = ["bg-rose-500", "bg-orange-500", "bg-amber-500", "bg-lime-600", "bg-emerald-600", "bg-sky-500", "bg-indigo-500", "bg-fuchsia-500"];
-const SOURCES: Record<string, string> = { lemonsqueezy: "Lemon Squeezy", stripe: "Stripe", manual: "Manual" };
+const SOURCES: Record<string, string> = { lemonsqueezy: "Lemon Squeezy", manual: "Manual", ...PROVIDERS };
 
 const avatar = (email: string) => AVATARS[[...email].reduce((h, c) => (h * 31 + c.codePointAt(0)!) % 9973, 0) % AVATARS.length];
 const date = (d: Date) =>

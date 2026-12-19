@@ -12,7 +12,7 @@ edition; without it, the instance is self-hosted with one owner.
 | ------------------- | -------- | -------------------------------------------------------------------------------------------------------------- |
 | `APP_URL`           | Yes      | Public https URL, e.g. `https://licenses.example.com`. Webhooks are only registered for https URLs.            |
 | `OWNER_PASSWORD`    | Yes      | Your login, at least 12 characters. Changing it signs out every session.                                       |
-| `ENCRYPTION_KEY`    | Yes      | Encrypts stored Lemon Squeezy and Stripe API keys and signs your session: `openssl rand -base64 32`. Never change it after setup. |
+| `ENCRYPTION_KEY`    | Yes      | Encrypts stored Lemon Squeezy and payment provider API keys and signs your session: `openssl rand -base64 32`. Never change it after setup. |
 | `DATABASE_URL`      | Yes*     | Postgres 15+ connection string. Set for you by Docker Compose and Heroku Postgres.                              |
 | `POSTGRES_PASSWORD` | Compose  | Password of the bundled Postgres. Hex only, since it becomes part of a URL: `openssl rand -hex 24`.            |
 | `SMTP_URL`          | No       | SMTP server for key emails, e.g. `smtps://resend:re_…@smtp.resend.com:465`.                                    |
