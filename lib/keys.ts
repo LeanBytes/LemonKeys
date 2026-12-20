@@ -2,19 +2,17 @@ import { q } from "./db";
 
 // The buyer's name and email from the key page's form. The form carries the values the page showed next to the ones the
 // seller entered: a field the seller did not change is null here, so a sync that changed it after the page was opened is
-// kept. A changed field is trimmed and checked; a name or email is only checked when it was changed.
+// kept. A field counts as changed only when it differs after trimming, so adding a space is not an edit. A changed name or
+// email is checked; an unchanged one is not.
 export function buyerChange(fd: FormData): { customerName: string | null; customerEmail: string | null } {
-  const field = (k: string) => String(fd.get(k) ?? "");
-  const changed = (k: string) => field(k) !== field(`original_${k}`);
-  let customerName: string | null = null;
-  let customerEmail: string | null = null;
-  if (changed("customer_name")) {
-    customerName = field("customer_name").trim();
-    if (customerName.length > 200) throw new Error("The buyer's name is longer than 200 characters.");
-  }
-  if (changed("customer_email")) {
-    customerEmail = field("customer_email").trim();
-    if (!/^\S+@\S+\.\S+$/.test(customerEmail)) throw new Error("Enter the buyer's email address.");
+  const field = (k: string) => String(fd.get(k) ?? "").trim();
+  const edited = (k: string) => (field(k) === field(`original_${k}`) ? null : field(k));
+  const customerName = edited("customer_name");
+  if (customerName !== null && customerName.length > 200) throw new Error("The buyer's name is longer than 200 characters.");
+  const customerEmail = edited("customer_email");
+  if (customerEmail !== null) {
+    // One address: no second "@" and no comma, so a list of recipients is not stored for the mailer to split.
+    if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(customerEmail)) throw new Error("Enter the buyer's email address.");
     if (customerEmail.length > 200) throw new Error("The buyer's email address is longer than 200 characters.");
   }
   return { customerName, customerEmail };

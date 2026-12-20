@@ -433,7 +433,7 @@ test("saving the key page checks only the buyer's details the seller changed", a
 
   // A new email must be a valid one; a new name must fit in 200 characters. Nothing is saved when either fails.
   const bad = [
-    [{ name: longName, email: "   " }, "Enter the buyer's email address."],
+    [{ name: longName, email: "jane" }, "Enter the buyer's email address."],
     [{ name: longName, email: "x".repeat(190) + "@example.com" }, "The buyer's email address is longer than 200 characters."],
     [{ name: "y".repeat(201), email: "" }, "The buyer's name is longer than 200 characters."],
   ];
@@ -441,4 +441,34 @@ test("saving the key page checks only the buyer's details the seller changed", a
     assert.throws(() => buyerChange(keyForm(shown, entered)), { message });
   }
   assert.deepEqual(await stored(), [{ customer_name: longName, customer_email: "", customer_edited: false, disabled: true }]);
+});
+
+test("a changed buyer's email must be one address, and adding a space to the shown address is not an edit", async () => {
+  const I = `live-${randomUUID()}`;
+  stores[I] = store(false, 19);
+  await importFromLemonSqueezy(tenant, I, "http://localhost:3000");
+  const [{ id, customer_name, customer_email }] = await q(
+    "select id, customer_name, customer_email from license_keys where tenant_id = $1 and ls_id = 19",
+    [tenant],
+  );
+  const shown = { name: customer_name, email: customer_email };
+  // Not one address: a second "@", a list of addresses, or a space inside. Nothing is saved.
+  for (const email of ["jane@@example.org", "first@example.org,second@example.org", "jane @example.org"]) {
+    assert.throws(() => buyerChange(keyForm(shown, { name: customer_name, email })), {
+      message: "Enter the buyer's email address.",
+    });
+  }
+
+  // The address as shown, with a trailing space: unchanged, so it is saved without marking the key edited.
+  await updateKeyFields(tenant, id, {
+    disabled: false,
+    activationLimit: 3,
+    ...buyerChange(keyForm(shown, { name: customer_name, email: `${customer_email} ` })),
+  });
+  assert.deepEqual(await storedBuyer(19), [{ customer_name, customer_email, customer_edited: false }]);
+
+  // A webhook that changes the address after the page was opened is not undone by that save.
+  stores[I].key.attributes.user_email = "after-page@example.com";
+  await syncLemonSqueezyKey(tenant, 19, false);
+  assert.deepEqual(await storedBuyer(19), [{ customer_name, customer_email: "after-page@example.com", customer_edited: false }]);
 });
