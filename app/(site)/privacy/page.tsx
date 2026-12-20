@@ -71,7 +71,7 @@ export default function Privacy() {
         Sellers keep their license keys with us together with the buyer details that come with them: name, email address, order and
         customer numbers, the product bought, and the activations an app reports, with the device name and date. For keys sold
         through Lemon Squeezy we also keep the order the key came from, as Lemon Squeezy sent it: order number, purchase date,
-        price, currency, tax, refund status, the store's name and details, the buyer name and email, a signed link to the buyer's
+        price, currency, tax, refund status, the store's ID and name, the buyer name and email, a signed link to the buyer's
         receipt, and any affiliate's identifiers and commission. The product and variant bought go with it. It is as of the last
         import, sync or webhook, so a refund made later shows only after the next one. Sellers bring
         this in from Lemon Squeezy, Stripe, Paddle, Polar or Dodo Payments, or enter it themselves. When a seller sells through Stripe,

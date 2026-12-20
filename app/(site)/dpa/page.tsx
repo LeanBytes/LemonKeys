@@ -36,7 +36,7 @@ export default function Dpa() {
         <li>
           <strong>Data:</strong> name, email address, order and customer numbers, products bought, license keys, activations with
           device name and date, and the content of key emails. For keys sold through Lemon Squeezy, also the order as Lemon Squeezy
-          sent it: order number, purchase date, price, currency, tax, refund status, the store's name and details, the buyer name and
+          sent it: order number, purchase date, price, currency, tax, refund status, the store's ID and name, the buyer name and
           email, a signed link to the buyer's receipt, and any affiliate's identifiers and commission.
         </li>
       </ul>

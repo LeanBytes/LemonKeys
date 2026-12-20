@@ -43,10 +43,15 @@ async function list(apiKey: string, path: string, timeout?: number) {
   return out;
 }
 
+// The store keeps its ID and name only: its revenue and sales totals are the seller's business figures, not part of an order.
+function storeOf(s: Res | null | undefined) {
+  return s ? { id: s.id, type: s.type, attributes: { name: s.attributes.name } } : undefined;
+}
+
 // The key, its order, its order item and its store are kept as Lemon Squeezy sent them: the order is what a seller looks up
 // when a buyer writes in. A missing order leaves ls_record null; a missing item or store is left out, so upsertKeys keeps
-// the one stored before.
-function keyRow(k: Res, item: Res | undefined, order: Res | undefined, store: Res | undefined) {
+// the one stored before. Null (an empty answer) counts as missing.
+function keyRow(k: Res, item: Res | null | undefined, order: Res | null | undefined, store: Res | null | undefined) {
   const a = k.attributes;
   return {
     ls_id: Number(k.id),
@@ -68,7 +73,7 @@ function keyRow(k: Res, item: Res | undefined, order: Res | undefined, store: Re
     customer_name: a.user_name ?? "",
     customer_email: a.user_email ?? "",
     test_mode: a.test_mode === true,
-    ls_record: order ? { key: k, order, order_item: item, store } : null, // undefined members are left out of the JSON
+    ls_record: order ? { key: k, order, order_item: item ?? undefined, store: storeOf(store) } : null, // undefined members are left out of the JSON
   };
 }
 type KeyRow = ReturnType<typeof keyRow>;
@@ -195,6 +200,15 @@ export async function importFromLemonSqueezy(tenantId: string, apiKey: string, a
   const rows = keys.data.map((k) =>
     keyRow(k, items.get(k.attributes.order_item_id), orders.get(k.attributes.order_id), stores.get(k.attributes.store_id)),
   );
+  // Complete only if every key found its own order, item and store: a list that answers without one of them is not complete.
+  const orderDataComplete = keys.data.every((k) => {
+    const a = k.attributes;
+    return (
+      (!a.order_id || orders.has(Number(a.order_id))) &&
+      (!a.order_item_id || items.has(Number(a.order_item_id))) &&
+      (!a.store_id || stores.has(Number(a.store_id)))
+    );
+  });
   await upsertKeys(tenantId, rows);
 
   const instances = await list(apiKey, "/v1/license-key-instances");
@@ -207,7 +221,6 @@ export async function importFromLemonSqueezy(tenantId: string, apiKey: string, a
   );
   const webhooks = keepSync && (await registerWebhooks(tenantId, apiKey, t.ls_webhook_secret, appUrl, testMode));
   await refreshStanding(tenantId);
-  const orderDataComplete = ordersList !== null && storesList !== null;
   return { keys: rows.length, instances: instances.data.length, webhooks, kept: keepSync, testMode, orderDataComplete };
 }
 

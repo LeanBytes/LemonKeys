@@ -122,7 +122,13 @@ export async function importLemonSqueezy(fd: FormData) {
         : " Webhooks not registered: this instance has no public https URL yet.";
     const test = rs.filter((r) => r.testMode).reduce((n, r) => n + r.keys, 0);
     const inTest = test ? ` (${test.toLocaleString("en")} in test mode)` : "";
-    const orders = rs.every((r) => r.orderDataComplete) ? "" : " Lemon Squeezy didn't send all order data: run Sync now again.";
+    // Sync now re-imports with the stored keys only: keys imported with "Keep syncing" off have none, so they need the API key again.
+    const incomplete = rs.filter((r) => !r.orderDataComplete);
+    const orders = !incomplete.length
+      ? ""
+      : incomplete.every((r) => r.kept)
+        ? " Lemon Squeezy didn't send all order data: run Sync now again."
+        : " Lemon Squeezy didn't send all order data: import the keys again with the API key.";
     return `Imported ${sum("keys")} keys${inTest} and ${sum("instances")} activations.${sync}${orders}`;
   });
 }
