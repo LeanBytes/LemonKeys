@@ -55,8 +55,8 @@ const STEPS = [
     "Ship an app update that calls api.lemonkeys.io instead of api.lemonsqueezy.com. Same paths, same parameters, same JSON. Devices activated on Lemon Squeezy keep validating.",
   ],
   [
-    "Keep selling with Stripe",
-    "Connect your Stripe Managed Payments account and link each product. Every paid checkout of a linked product gets a key with the product and variant IDs your app already checks, emailed to the buyer.",
+    "Keep selling with your payment provider",
+    "Connect your Stripe, Paddle, Polar or Dodo Payments account and link each product. Every paid checkout of a linked product gets a key with the product and variant IDs your app already checks, emailed to the buyer.",
   ],
 ];
 
@@ -64,7 +64,7 @@ const FEATURES = [
   ["Drop-in License API", "activate, validate and deactivate take the same fields and return the same JSON, including Lemon Squeezy's 404 and 422 error bodies and CORS headers."],
   ["Activations survive", "Instance IDs keep their original UUIDs, so the instance_id stored on your customers' devices still validates. Nobody re-activates."],
   ["Run both side by side", "Webhooks mirror new and updated Lemon Squeezy keys. Activations made on Lemon Squeezy are picked up the moment a device checks in with LemonKeys."],
-  ["Keys from Stripe Managed Payments", "checkout.session.completed issues the key, emailed to the buyer and shown on your success page. Ended subscriptions expire it; full refunds disable it."],
+  ["Keys from your checkout", "A paid checkout on Stripe, Paddle, Polar or Dodo Payments issues the key, emailed to the buyer and shown on your success page. Ended subscriptions expire it; full refunds of one-time purchases disable it."],
   ["Same IDs, same checks", "store_id, product_id and variant_id carry over, so the meta checks in app versions you already shipped keep passing."],
   ["Open source", "AGPL-3.0. Run it yourself with Docker and Postgres, or let us host it."],
 ];
@@ -73,7 +73,7 @@ const OPTIONS: [string, string, string, string][] = [
   ["Existing keys keep working", "Yes, imported through the API", "If you export and re-import them", "Depends on the import tooling"],
   ["Existing activations kept", "Yes, same instance IDs", "Only if you copy the instances", "Varies; buyers may need to re-activate"],
   ["Changes in your app", "Hostname only", "Calls to your own API", "New API or SDK"],
-  ["New keys from Stripe Managed Payments", "Built in", "You build the webhook handler", "Varies"],
+  ["New keys from your payment provider", "Built in", "You build the webhook handler", "Varies"],
   ["Self-hostable", "Yes, free (AGPL-3.0)", "Yes", "Varies"],
 ];
 
@@ -115,7 +115,7 @@ const FAQ: [string, string][] = [
     `Going over your plan never stops your keys: your plan moves up to the one that fits, billed from your next renewal. If you stop paying, your keys keep validating for ${GRACE_DAYS} days, with a warning by email and in the dashboard. After that, the License API rejects them until a plan is active again. You can also move to the free self-hosted version at any time.`,
   ],
   [
-    "Is LemonKeys affiliated with Lemon Squeezy or Stripe?",
+    "Is LemonKeys affiliated with Lemon Squeezy, Stripe, Paddle, Polar or Dodo Payments?",
     "No. LemonKeys is an independent open-source project that implements the publicly documented Lemon Squeezy License API.",
   ],
 ];
@@ -201,7 +201,7 @@ export default function Home() {
               <h1 className="text-5xl font-bold tracking-tight text-balance sm:text-6xl">Keep your Lemon Squeezy license keys working</h1>
               <p className="mt-6 text-lg leading-8 text-zinc-700">
                 Import every license key and activation in one click. Your app changes one hostname, your customers re-activate
-                nothing, and new keys come from Stripe Managed Payments. Self-host it for free, or let us run it.
+                nothing, and new keys come from Stripe, Paddle, Polar or Dodo Payments. Self-host it for free, or let us run it.
               </p>
             </div>
             <figure>
@@ -270,10 +270,11 @@ export default function Home() {
         <p className="mt-4 text-lg leading-8 text-zinc-700">
           LemonKeys is an open-source license key server that implements the Lemon Squeezy License API. It imports your Lemon Squeezy
           license keys and activations, answers activate, validate and deactivate calls with the same JSON, and issues new keys for
-          Stripe Managed Payments checkouts. Run it yourself for free, or use the hosted service from €{PLANS.starter.eur} a month.
+          Stripe, Paddle, Polar and Dodo Payments checkouts. Run it yourself for free, or use the hosted service from
+          €{PLANS.starter.eur} a month.
           Not on Lemon Squeezy? It also issues keys for new apps:{" "}
           <Link href="/license-key-management" className="underline">
-            license key management for apps you sell with Stripe
+            license key management for apps you sell with Stripe, Paddle, Polar or Dodo Payments
           </Link>
           .
         </p>

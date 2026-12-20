@@ -96,8 +96,9 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
         </div>
         <div className="mx-auto max-w-6xl space-y-3 px-6 pb-10 text-xs text-zinc-500">
           <p>
-            LemonKeys is an independent open-source project, not affiliated with, endorsed or sponsored by Lemon Squeezy or Stripe.
-            Lemon Squeezy and Stripe are trademarks of their respective owners. © 2026{" "}
+            LemonKeys is an independent open-source project, not affiliated with, endorsed or sponsored by Lemon Squeezy, Stripe,
+            Paddle, Polar or Dodo Payments. Lemon Squeezy, Stripe, Paddle, Polar and Dodo Payments are trademarks of their respective
+            owners. © 2026{" "}
             {hosted ? "LeanBytes UG (haftungsbeschränkt)" : "LemonKeys"}.
           </p>
           {hosted && (

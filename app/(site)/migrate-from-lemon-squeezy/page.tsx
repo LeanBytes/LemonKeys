@@ -5,7 +5,7 @@ import { Article, Faq, Sources } from "../content";
 
 const TITLE = "How to migrate Lemon Squeezy license keys without re-activating customers";
 const LEAD =
-  "To migrate Lemon Squeezy license keys, import them together with their activations through the Lemon Squeezy API, point your app's License API calls at the new host, and run both until Lemon Squeezy shuts down on March 31, 2027. With LemonKeys that is one API key, one hostname change and, for new sales, one Stripe connection.";
+  "To migrate Lemon Squeezy license keys, import them together with their activations through the Lemon Squeezy API, point your app's License API calls at the new host, and run both until Lemon Squeezy shuts down on March 31, 2027. With LemonKeys that is one API key, one hostname change and, for new sales, one connection to Stripe, Paddle, Polar or Dodo Payments.";
 
 export const metadata = pageMeta("/migrate-from-lemon-squeezy", TITLE, LEAD);
 
@@ -50,12 +50,13 @@ const STEPS: [string, React.ReactNode][] = [
     </>,
   ],
   [
-    "Connect Stripe Managed Payments for new sales",
+    "Connect your payment provider for new sales",
     <>
       Lemon Squeezy&apos;s migration tool turns{" "}
-      <a href={SRC.faq}>each Lemon Squeezy variant into its own Stripe product</a>. Connect your Stripe account in LemonKeys and
-      link each Stripe product to its imported variant: new purchases get keys with the same product and variant IDs, emailed to the
-      buyer. <Link href="/stripe-managed-payments-license-keys">How key issuing works</Link>.
+      <a href={SRC.faq}>each Lemon Squeezy variant into its own Stripe product</a>; on Paddle, Polar or Dodo Payments you create the
+      products yourself. Connect your account in LemonKeys and link each product to its imported variant: new purchases get keys
+      with the same product and variant IDs, emailed to the buyer.{" "}
+      <Link href="/stripe-managed-payments-license-keys">How key issuing works</Link>.
     </>,
   ],
   [
@@ -163,8 +164,8 @@ export default function Migrate() {
       <ul>
         <li>All keys and activations imported; counts match your Lemon Squeezy dashboard</li>
         <li>App update with the new hostname shipped to every platform</li>
-        <li>Stripe products linked to their Lemon Squeezy variants</li>
-        <li>Test purchase in Stripe test mode issues and emails a key</li>
+        <li>Products at your payment provider linked to their Lemon Squeezy variants</li>
+        <li>Test purchase in test mode or the sandbox issues and emails a key</li>
         <li>Your website&apos;s license links and support docs updated</li>
       </ul>
 
@@ -184,7 +185,7 @@ export default function Migrate() {
           ],
           [
             "Does this work for subscription licenses?",
-            "Yes. Imported subscription keys keep their Lemon Squeezy status until Lemon Squeezy stops. Keys issued from Stripe subscriptions expire when the Stripe subscription ends.",
+            "Yes. Imported subscription keys keep their Lemon Squeezy status until Lemon Squeezy stops. Keys issued from new subscriptions expire when the subscription ends.",
           ],
         ]}
       />

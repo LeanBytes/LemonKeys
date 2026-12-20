@@ -44,6 +44,9 @@ export default function StripeKeys() {
           Squeezy keys.
         </li>
       </ol>
+      <p>
+        Paddle, Polar and Dodo Payments checkouts work the same way: <Link href="/docs/payment-providers">setup per provider</Link>.
+      </p>
 
       <h2>Subscriptions and refunds</h2>
       <table>

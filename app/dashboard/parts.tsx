@@ -5,13 +5,14 @@ import { day, Ext } from "@/components/ui";
 import type { Tenant } from "@/lib/auth";
 import { capOf, fittingPlan, isPlan, keysLabel, type Plan, PLANS, trialEnds, VALID_KEY } from "@/lib/billing";
 import { q } from "@/lib/db";
-import { DEFAULT_BODY, DEFAULT_SUBJECT, EMAIL_PLACEHOLDERS, tenantStripe, type Product } from "@/lib/issuing";
+import { DEFAULT_BODY, DEFAULT_SUBJECT, EMAIL_PLACEHOLDERS, type Product } from "@/lib/issuing";
+import { type Connection, PROVIDERS, type Provider, saleProducts, successUrl, webhookUrl } from "@/lib/sales";
 import { CONTACT_EMAIL } from "@/lib/site";
 import {
-  connectStripeAccount,
+  connectPayments,
   deleteAllData,
   disconnectLemonSqueezy,
-  disconnectStripe,
+  disconnectPayments,
   importLemonSqueezy,
   issueManualKey,
   openBillingPortal,
@@ -35,9 +36,29 @@ export const secret = {
   className: "input font-mono",
 } as const;
 
-// Stripe's "create restricted key" page with the name and both permissions already filled in.
-const STRIPE_KEY_URL =
-  "https://dashboard.stripe.com/apikeys/create?name=LemonKeys&permissions[0]=rak_checkout_session_read&permissions[1]=rak_webhook_write";
+// Where each provider makes API keys, and what ours needs. Stripe's link fills in the name and both permissions.
+const KEYS: Record<Provider, { url: string; needs: string; example: string }> = {
+  stripe: {
+    url: "https://dashboard.stripe.com/apikeys/create?name=LemonKeys&permissions[0]=rak_checkout_session_read&permissions[1]=rak_webhook_write",
+    needs: "Restricted key with Checkout Sessions read, Webhook Endpoints write.",
+    example: "rk_live_…",
+  },
+  paddle: {
+    url: "https://vendors.paddle.com/authentication-v2",
+    needs: "Permissions: Notification settings write; Transactions, Customers, Products read.",
+    example: "pdl_live_apikey_…",
+  },
+  polar: {
+    url: "https://polar.sh/to/dashboard/settings",
+    needs: "Organization access token with webhooks:read, webhooks:write, orders:read, checkouts:read, products:read.",
+    example: "polar_oat_…",
+  },
+  dodo: {
+    url: "https://app.dodopayments.com/developer/api-keys",
+    needs: "Permissions: Webhooks write; Payments, Subscriptions, Products read.",
+    example: "dodo_live_…",
+  },
+};
 
 export type Counts = {
   keys: number;
@@ -65,13 +86,6 @@ export async function counts(tenantId: string) {
 
 export const products = (tenantId: string) =>
   q<Product>("select * from products where tenant_id = $1 order by product_name, variant_name", [tenantId]);
-
-// ponytail: first 100 active Stripe products; paginate if a store sells more
-const stripeProducts = async (t: Tenant) =>
-  (await tenantStripe(t)
-    ?.products.list({ active: true, limit: 100 }, { timeout: 4000, maxNetworkRetries: 0 })
-    .then((r) => r.data.map(({ id, name }) => ({ id, name })))
-    .catch(() => null)) ?? null;
 
 const n = (v: number) => v.toLocaleString("en");
 
@@ -206,88 +220,123 @@ export function PlanPicker({ t, valid }: { t: Tenant; valid: number }) {
   );
 }
 
-export function StripeConnect({ t }: { t: Tenant }) {
-  const url = appUrl();
-  if (t.stripe_api_key) {
-    return (
-      <>
-        <div className="flex flex-wrap items-center gap-4">
-          <p className="text-sm">Connected. Paid checkouts of linked products get a key{process.env.SMTP_URL ? ", emailed to the buyer" : ""}.</p>
-          <form action={disconnectStripe}>
-            <Submit className="btn-light">Disconnect</Submit>
-          </form>
-        </div>
-        <details className="mt-3 text-sm">
-          <summary className="cursor-pointer text-zinc-600">Show the key right after checkout</summary>
-          <p className="mt-2">Use this as the success URL of your Checkout or Payment Link:</p>
-          <code className="break-all">{`${url}/claim/${t.id}?session_id={CHECKOUT_SESSION_ID}`}</code>
-        </details>
-      </>
-    );
-  }
+const label = (c: Pick<Connection, "provider" | "test_mode">) => `${PROVIDERS[c.provider]}${c.test_mode ? " (test mode)" : ""}`;
+
+// Where buyers land after paying, to see their key at once. Paddle adds nothing to a success URL: its checkout callback does.
+function SuccessUrl({ c }: { c: Connection }) {
+  const url = successUrl(appUrl(), c);
+  const [where, value] =
+    c.provider === "paddle"
+      ? ["Add this to Paddle.Initialize() on your checkout page:", `eventCallback: (e) => { if (e.name === "checkout.completed") location.href = "${url}" + e.data.transaction_id; },`]
+      : [c.provider === "dodo" ? "Use this as the return URL of your checkout or payment link:" : "Use this as the success URL of your checkout or payment link:", url];
   return (
-    <form action={connectStripeAccount} className="space-y-3">
-      <div>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <label className="label" htmlFor="stripe-key">
-            Stripe restricted key
-          </label>
-          <Ext href={STRIPE_KEY_URL}>Create one in Stripe</Ext>
-        </div>
-        <input id="stripe-key" name="api_key" {...secret} placeholder="rk_live_…" />
-        <p className="muted mt-1">Permissions: Checkout Sessions read, Webhook Endpoints write.</p>
-      </div>
-      {!url.startsWith("https://") && (
-        <div>
-          <label className="label" htmlFor="stripe-whsec">
-            Webhook signing secret
-          </label>
-          <p className="muted mb-2">Stripe can&apos;t reach this instance. Run this and paste the secret it prints:</p>
-          <pre className="mb-2 overflow-x-auto rounded-lg bg-zinc-950 p-3 text-xs leading-5 text-zinc-100">
-            {`stripe listen --forward-to ${url}/api/webhooks/stripe/${t.id}`}
-          </pre>
-          <input id="stripe-whsec" name="webhook_secret" {...secret} placeholder="whsec_…" />
-        </div>
-      )}
-      <Submit busy="Connecting…">Connect Stripe</Submit>
-    </form>
+    <details className="mt-2 text-sm">
+      <summary className="cursor-pointer text-zinc-600">Show the key right after checkout</summary>
+      <p className="mt-2">{where}</p>
+      <code className="break-all">{value}</code>
+    </details>
   );
 }
 
-type StripeOptions = { id: string; name: string }[] | null;
+// The seller's connected payment providers, and a form to connect one per provider. Each closed until picked.
+export function Payments({ t, conns }: { t: Tenant; conns: Connection[] }) {
+  const url = appUrl();
+  return (
+    <div className="space-y-4">
+      {conns.map((c) => (
+        <div key={c.id}>
+          <div className="flex flex-wrap items-center gap-4">
+            <p className="text-sm">
+              <span className="font-medium">{label(c)}</span>: paid checkouts of linked products get a key
+              {process.env.SMTP_URL ? ", emailed to the buyer" : ""}.
+            </p>
+            <form action={disconnectPayments}>
+              <input type="hidden" name="id" value={c.id} />
+              <Submit className="btn-light">Disconnect</Submit>
+            </form>
+          </div>
+          <SuccessUrl c={c} />
+        </div>
+      ))}
+      <div className="space-y-2">
+        {(Object.keys(PROVIDERS) as Provider[]).map((p) => (
+          <details key={p} className="rounded-lg border border-zinc-200 px-3 py-2">
+            <summary className="cursor-pointer text-sm font-medium">
+              {conns.some((c) => c.provider === p) ? `Connect another ${PROVIDERS[p]} account` : `Connect ${PROVIDERS[p]}`}
+            </summary>
+            <form action={connectPayments} className="mt-3 space-y-3">
+              <input type="hidden" name="provider" value={p} />
+              <div>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                  <label className="label" htmlFor={`${p}-key`}>
+                    {PROVIDERS[p]} API key
+                  </label>
+                  <Ext href={KEYS[p].url}>Create one in {PROVIDERS[p]}</Ext>
+                </div>
+                <input id={`${p}-key`} name="api_key" {...secret} placeholder={KEYS[p].example} />
+                <p className="muted mt-1">{KEYS[p].needs} Test-mode and sandbox keys work too.</p>
+              </div>
+              {p === "stripe" && !url.startsWith("https://") && (
+                <div>
+                  <label className="label" htmlFor="stripe-whsec">
+                    Webhook signing secret
+                  </label>
+                  <p className="muted mb-2">Stripe can&apos;t reach this instance. Run this and paste the secret it prints:</p>
+                  <pre className="mb-2 overflow-x-auto rounded-lg bg-zinc-950 p-3 text-xs leading-5 text-zinc-100">
+                    {`stripe listen --forward-to ${webhookUrl(url, "stripe", t.id)}`}
+                  </pre>
+                  <input id="stripe-whsec" name="webhook_secret" {...secret} placeholder="whsec_…" />
+                </div>
+              )}
+              <Submit busy="Connecting…">Connect {PROVIDERS[p]}</Submit>
+            </form>
+          </details>
+        ))}
+      </div>
+    </div>
+  );
+}
 
-// A dropdown of the seller's Stripe products, or a plain ID field when Stripe can't list them.
-function StripeProductField({ options, value, label }: { options: StripeOptions; value: string | null; label: string }) {
+type Options = { label: string; items: { id: string; name: string }[] }[] | null;
+
+// A dropdown of the products in every connected account, or a plain ID field when none could list them.
+function SaleProductField({ options, value, label: name }: { options: Options; value: string | null; label: string }) {
   if (!options) {
-    return <input name="stripe_ref" aria-label={label} defaultValue={value ?? ""} placeholder="prod_… or price_…" className="input" />;
+    return <input name="sale_ref" aria-label={name} defaultValue={value ?? ""} placeholder="Product ID at your provider" className="input" />;
   }
   return (
-    <select name="stripe_ref" aria-label={label} defaultValue={value ?? ""} className="input">
-      <option value="">Not sold on Stripe</option>
-      {options.map((o) => (
-        <option key={o.id} value={o.id}>
-          {o.name}
-        </option>
+    <select name="sale_ref" aria-label={name} defaultValue={value ?? ""} className="input">
+      <option value="">Not sold yet</option>
+      {options.map((g) => (
+        <optgroup key={g.label} label={g.label}>
+          {g.items.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name}
+            </option>
+          ))}
+        </optgroup>
       ))}
-      {value && !options.some((o) => o.id === value) && <option value={value}>{value}</option>}
+      {value && !options.some((g) => g.items.some((o) => o.id === value)) && <option value={value}>{value}</option>}
     </select>
   );
 }
 
 const cols = "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem_7rem_5rem]";
 
-// Asks Stripe for the seller's products only when it renders: the overview never does.
-export async function ProductList({ t, products }: { t: Tenant; products: Product[] }) {
-  const options = await stripeProducts(t);
+// Asks the payment providers for the seller's products only when it renders: the overview never does.
+export async function ProductList({ products, conns }: { products: Product[]; conns: Connection[] }) {
+  const lists = await saleProducts(conns);
+  const groups = conns.flatMap((c, i) => (lists[i] ? [{ label: label(c), items: lists[i] }] : []));
+  const options: Options = groups.length ? groups : null;
   return (
     <div className="space-y-2">
-      {products.length > 0 && !products.some((p) => p.stripe_ref) && (
-        <p className="muted">Pick the Stripe product each one is sold as: only linked products get a key at checkout.</p>
+      {products.length > 0 && !products.some((p) => p.sale_ref) && (
+        <p className="muted">Pick what each one is sold as: only linked products get a key at checkout.</p>
       )}
       {products.length > 0 && (
         <div className={`hidden gap-3 text-xs text-zinc-500 sm:grid ${cols}`}>
           <span>Product</span>
-          <span>Sold on Stripe as</span>
+          <span>Sold as</span>
           <span>Activations</span>
           <span>Valid for (days)</span>
         </div>
@@ -304,7 +353,7 @@ export async function ProductList({ t, products }: { t: Tenant; products: Produc
                 {p.variant_id !== p.product_id && ` · variant_id ${p.variant_id}`}
               </span>
             </span>
-            <StripeProductField options={options} value={p.stripe_ref} label={`Stripe product for ${name}`} />
+            <SaleProductField options={options} value={p.sale_ref} label={`Sold as, for ${name}`} />
             <input
               name="activation_limit"
               type="number"
@@ -332,7 +381,7 @@ export async function ProductList({ t, products }: { t: Tenant; products: Produc
         <form action={saveProduct} className="mt-3 grid items-end gap-3 sm:grid-cols-3">
           <input name="product_name" aria-label="Product name" required placeholder="Product name" className="input" />
           <input name="variant_name" aria-label="Variant name" placeholder="Variant (Default)" className="input" />
-          <StripeProductField options={options} value={null} label="Stripe product" />
+          <SaleProductField options={options} value={null} label="Sold as" />
           <input name="activation_limit" aria-label="Activations" type="number" min="1" placeholder="Activations: unlimited" className="input" />
           <input name="expires_after_days" aria-label="Valid for days" type="number" min="1" placeholder="Valid for days: forever" className="input" />
           <Submit>Add product</Submit>
@@ -409,8 +458,8 @@ export function DangerZone() {
         <summary className="cursor-pointer text-sm font-medium">Delete all keys and settings</summary>
         <form action={deleteAllData} className="mt-3 space-y-3">
           <p className="muted">
-            Deletes every key, activation and product, and disconnects Lemon Squeezy and Stripe. Apps that check these keys with
-            LemonKeys will reject them.
+            Deletes every key, activation and product, and disconnects Lemon Squeezy and your payment providers. Apps that check
+            these keys with LemonKeys will reject them.
           </p>
           <div>
             <label className="label" htmlFor="confirm-delete">

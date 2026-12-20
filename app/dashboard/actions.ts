@@ -7,7 +7,6 @@ import { requireTenant, signOut as endSession, type Tenant } from "@/lib/auth";
 import { assertPlan, checkoutUrl, isPlan, portalUrl, refreshStanding } from "@/lib/billing";
 import { q } from "@/lib/db";
 import {
-  connectStripe,
   DEFAULT_BODY,
   DEFAULT_SUBJECT,
   emailKey,
@@ -17,6 +16,7 @@ import {
 } from "@/lib/issuing";
 import { importFromLemonSqueezy, refreshInstances } from "@/lib/lemonsqueezy";
 import { compareWithLemonSqueezy } from "@/lib/license-api";
+import { connect, connectionsOf, disconnect, isProvider, PROVIDERS } from "@/lib/sales";
 import { decrypt } from "@/lib/secrets";
 import { START_COOKIE } from "@/lib/site";
 
@@ -135,16 +135,16 @@ export async function disconnectLemonSqueezy() {
 }
 
 // Back to a new account: keys and their activations, products, connections and settings go; the login and plan stay.
-// Webhooks left in Lemon Squeezy or Stripe are ignored without a stored key, and replaced when the seller connects again.
+// A webhook left in Lemon Squeezy is ignored without a stored key, and replaced when the seller connects again.
 export async function deleteAllData(fd: FormData) {
   const t = await requireTenant();
   await act("/dashboard", async () => {
     if (str(fd, "confirm") !== "delete") throw new Error("Type delete to confirm.");
+    for (const c of await connectionsOf(t.id)) await disconnect(t.id, c.id);
     await q(
       `with k as (delete from license_keys where tenant_id = $1), p as (delete from products where tenant_id = $1)
        update tenants set store_name = null, support_email = null, email_subject = null, email_body = null, ls_api_key = null,
-         ls_test_api_key = null, ls_synced_at = null, stripe_api_key = null, stripe_webhook_secret = null, api_seen_at = null,
-         key_checked_at = null
+         ls_test_api_key = null, ls_synced_at = null, api_seen_at = null, key_checked_at = null
        where id = $1`,
       [t.id],
     );
@@ -154,36 +154,38 @@ export async function deleteAllData(fd: FormData) {
   }, false);
 }
 
-export async function connectStripeAccount(fd: FormData) {
+export async function connectPayments(fd: FormData) {
   const t = await requireTenant();
   await act("/dashboard", async () => {
     await assertPlan(t.id);
-    const apiKey = str(fd, "api_key", 300);
-    if (!/^(sk|rk)_(live|test)_\w+$/.test(apiKey)) throw new Error("Paste a Stripe restricted key (rk_…) or secret key (sk_…).");
+    const provider = str(fd, "provider");
+    if (!isProvider(provider)) throw new Error("Pick a payment provider.");
+    const key = str(fd, "api_key", 300);
+    if (!key) throw new Error(`Paste a ${PROVIDERS[provider]} API key.`);
     const secret = str(fd, "webhook_secret", 300);
     if (secret && !secret.startsWith("whsec_")) throw new Error("A webhook signing secret starts with whsec_.");
-    await connectStripe(t.id, apiKey, secret, appUrl());
-    return "Stripe connected. Now link your products.";
+    const test = await connect(t.id, provider, key, secret, appUrl());
+    return `${PROVIDERS[provider]}${test ? " (test mode)" : ""} connected. Now link your products.`;
   });
 }
 
-export async function disconnectStripe() {
+export async function disconnectPayments(fd: FormData) {
   const t = await requireTenant();
   await act("/dashboard", async () => {
-    await q("update tenants set stripe_api_key = null, stripe_webhook_secret = null where id = $1", [t.id]);
-    return "Stripe disconnected. No new keys will be issued.";
+    const c = await disconnect(t.id, Number(str(fd, "id")));
+    return `${c ? PROVIDERS[c.provider] : "Payment provider"} disconnected. Its checkouts no longer issue keys.`;
   });
 }
 
 export async function saveProduct(fd: FormData) {
   const t = await requireTenant();
   await act("/dashboard", async () => {
-    const stripeRef = str(fd, "stripe_ref", 100) || null;
-    if (stripeRef && !/^(price|prod)_\w+$/.test(stripeRef)) throw new Error("Use a Stripe price_… or prod_… ID.");
-    const values = [t.id, intOrNull(str(fd, "activation_limit")), intOrNull(str(fd, "expires_after_days")), stripeRef];
+    const saleRef = str(fd, "sale_ref", 100) || null;
+    if (saleRef && !/^[\w-]+$/.test(saleRef)) throw new Error("Use the product's ID at your payment provider.");
+    const values = [t.id, intOrNull(str(fd, "activation_limit")), intOrNull(str(fd, "expires_after_days")), saleRef];
     const id = Number(str(fd, "id"));
     if (id) {
-      await q("update products set activation_limit = $2, expires_after_days = $3, stripe_ref = $4 where tenant_id = $1 and id = $5", [
+      await q("update products set activation_limit = $2, expires_after_days = $3, sale_ref = $4 where tenant_id = $1 and id = $5", [
         ...values,
         id,
       ]);
@@ -196,7 +198,7 @@ export async function saveProduct(fd: FormData) {
     // New products count from 10^9 + their row id: Lemon Squeezy's IDs, kept on import, are far below that and stop growing
     // with its shutdown. The store ID is the seller's existing one, or for a first product its own number.
     await q(
-      `insert into products (id, tenant_id, activation_limit, expires_after_days, stripe_ref, product_name, variant_name, store_id, product_id, variant_id)
+      `insert into products (id, tenant_id, activation_limit, expires_after_days, sale_ref, product_name, variant_name, store_id, product_id, variant_id)
        select n, $1::text, $2::int, $3::int, $4::text, $5::text, $6::text,
          coalesce((select max(store_id) from products where tenant_id = $1), 1000000000 + n), 1000000000 + n, 1000000000 + n
        from (select nextval(pg_get_serial_sequence('products', 'id')) as n) s`,
