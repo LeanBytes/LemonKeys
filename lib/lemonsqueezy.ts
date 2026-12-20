@@ -117,6 +117,8 @@ async function upsertInstances(tenantId: string, instances: Res[], lsKeyIds: num
 
 export async function refreshInstances(tenantId: string, apiKey: string, lsKeyId: number, timeout?: number) {
   const { data } = await list(apiKey, `/v1/license-key-instances?filter[license_key_id]=${lsKeyId}`, timeout);
+  // Another login's API key sees no activations of this key either: delete them only if this API key sees the key.
+  if (!data.length) await ls(apiKey, `/v1/license-keys/${lsKeyId}`, {}, timeout);
   await upsertInstances(tenantId, data, [lsKeyId]);
 }
 
