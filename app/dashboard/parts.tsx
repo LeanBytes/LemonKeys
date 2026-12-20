@@ -114,7 +114,10 @@ export function LsImportForm({ test = true, live = true }: { test?: boolean; liv
       {live && field("live", "Keys in live mode?")}
       <label className="flex items-start gap-2 text-sm text-zinc-700">
         <input type="checkbox" name="keep_sync" defaultChecked className="mt-1" />
-        <span>Keep syncing new keys until Lemon Squeezy shuts down. API keys are stored encrypted and deleted after April 30, 2027.</span>
+        <span>
+          Keep syncing new keys until Lemon Squeezy shuts down. Only the last login you import from keeps syncing, one for live and
+          one for test mode. API keys are stored encrypted and deleted after April 30, 2027.
+        </span>
       </label>
       <Submit busy="Importing…">Import keys</Submit>
     </form>

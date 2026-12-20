@@ -93,9 +93,9 @@ async function upsertKeys(tenantId: string, rows: KeyRow[]) {
   }
 }
 
-// Instance UUIDs are kept, so devices that activated on Lemon Squeezy validate unchanged. A full import (lsKeyId null)
-// only sees its API key's mode: live and test-mode keys each see their own data, so neither may touch the other's.
-async function upsertInstances(tenantId: string, instances: Res[], lsKeyId: number | null, testMode: boolean | null = null) {
+// Instance UUIDs are kept, so devices that activated on Lemon Squeezy validate unchanged. An API key only sees its own
+// login's keys in its own mode, so only activations of the keys it returned (lsKeyIds) may be deleted.
+async function upsertInstances(tenantId: string, instances: Res[], lsKeyIds: number[]) {
   for (let i = 0; i < instances.length; i += 1000) {
     await q(
       `insert into instances (id, license_key_id, name, source, created_at)
@@ -110,15 +110,22 @@ async function upsertInstances(tenantId: string, instances: Res[], lsKeyId: numb
   await q(
     `delete from instances i using license_keys k
      where i.license_key_id = k.id and k.tenant_id = $1 and i.source = 'lemonsqueezy'
-       and ($3::bigint is null or k.ls_id = $3) and ($4::boolean is null or k.test_mode = $4)
-       and not (i.id = any($2::uuid[]))`,
-    [tenantId, instances.map((r) => r.attributes.identifier), lsKeyId, testMode],
+       and k.ls_id = any($3::bigint[]) and not (i.id = any($2::uuid[]))`,
+    [tenantId, instances.map((r) => r.attributes.identifier), lsKeyIds],
   );
 }
 
-export async function refreshInstances(tenantId: string, apiKey: string, lsKeyId: number, timeout?: number) {
-  const { data } = await list(apiKey, `/v1/license-key-instances?filter[license_key_id]=${lsKeyId}`, timeout);
-  await upsertInstances(tenantId, data, lsKeyId);
+// keySeen: the caller already fetched this key with this API key, so it belongs to this login.
+export async function refreshInstances(tenantId: string, apiKey: string, lsKeyId: number, timeout?: number, keySeen = false) {
+  const path = `/v1/license-key-instances?filter[license_key_id]=${lsKeyId}`;
+  let { data } = await list(apiKey, path, timeout);
+  // Another login's API key sees no activations of this key either: delete them only if this API key sees the key.
+  // Read the list again after that check, so an activation imported meanwhile by another sync isn't deleted.
+  if (!data.length && !keySeen) {
+    await ls(apiKey, `/v1/license-keys/${lsKeyId}`, {}, timeout);
+    ({ data } = await list(apiKey, path, timeout));
+  }
+  await upsertInstances(tenantId, data, [lsKeyId]);
 }
 
 // Each live LS variant becomes a product template, so keys issued later carry the same store/product/variant IDs.
@@ -178,7 +185,7 @@ export async function importFromLemonSqueezy(tenantId: string, apiKey: string, a
   await upsertKeys(tenantId, rows);
 
   const instances = await list(apiKey, "/v1/license-key-instances");
-  await upsertInstances(tenantId, instances.data, null, testMode);
+  await upsertInstances(tenantId, instances.data, rows.map((r) => r.ls_id));
   await upsertProducts(tenantId);
 
   const [t] = await q(
@@ -199,7 +206,7 @@ export async function syncLemonSqueezyKey(tenantId: string, lsKeyId: number, tes
     r.included?.find((x) => x.type === "order-items")?.attributes ??
     (await ls<Res>(apiKey, `/v1/license-keys/${lsKeyId}/order-item`).catch(() => null))?.data?.attributes;
   await upsertKeys(tenantId, [keyRow(r.data, item)]);
-  await refreshInstances(tenantId, apiKey, lsKeyId);
+  await refreshInstances(tenantId, apiKey, lsKeyId, undefined, true);
   await upsertProducts(tenantId);
   await refreshStanding(tenantId);
 }

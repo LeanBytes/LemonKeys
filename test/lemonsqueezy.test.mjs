@@ -11,7 +11,8 @@ process.env.ENCRYPTION_KEY ??= "test";
 registerHooks({
   resolve: (spec, ctx, next) => next(ctx.parentURL?.endsWith(".ts") && /^\.\.?\/[^.]+$/.test(spec) ? `${spec}.ts` : spec, ctx),
 });
-const { importFromLemonSqueezy, syncLemonSqueezyKey } = await import("../lib/lemonsqueezy.ts");
+const { importFromLemonSqueezy, refreshInstances, syncLemonSqueezyKey } = await import("../lib/lemonsqueezy.ts");
+const { handleLicenseRequest } = await import("../lib/license-api.ts");
 const { pool, q } = await import("../lib/db.ts");
 const { decrypt } = await import("../lib/secrets.ts");
 
@@ -42,11 +43,18 @@ const stores = { [LIVE]: store(false, 1), [TEST]: store(true, 2) };
 globalThis.fetch = async (url, init) => {
   const s = stores[init.headers.Authorization.replace("Bearer ", "")];
   const page = { page: { lastPage: 1, total: 1 } };
+  const forKey = new URL(url).searchParams.get("filter[license_key_id]");
+  const instances = s.instances.filter((i) => !forKey || String(i.attributes.license_key_id) === forKey);
+  // keyLookups: how many more times the key itself answers before Lemon Squeezy fails with a 503.
+  if (new URL(url).pathname === `/v1/license-keys/${s.key.id}` && s.keyLookups !== undefined && s.keyLookups-- <= 0)
+    return new Response("unavailable", { status: 503 });
+  // keyGate: the key itself answers only once this promise resolves.
+  if (new URL(url).pathname === `/v1/license-keys/${s.key.id}` && s.keyGate) await s.keyGate;
   const body = {
     "/v1/users/me": { data: {}, meta: { test_mode: s.testMode } },
     "/v1/license-keys": { data: [s.key], included: [s.item], meta: page },
     [`/v1/license-keys/${s.key.id}`]: { data: s.key, included: [s.item] },
-    "/v1/license-key-instances": { data: s.instances, meta: page },
+    "/v1/license-key-instances": { data: instances, meta: page },
   }[new URL(url).pathname];
   return body ? Response.json(body) : new Response("not found", { status: 404 });
 };
@@ -82,4 +90,72 @@ test("a webhook for a test-mode key syncs it with the test-mode API key", async 
   stores[TEST].key.attributes.disabled = true;
   await syncLemonSqueezyKey(tenant, 2, true); // the live API key can't see this key: Lemon Squeezy would answer 404
   assert.deepEqual(await q("select disabled from license_keys where tenant_id = $1 and ls_id = 2", [tenant]), [{ disabled: true }]);
+});
+
+test("a second Lemon Squeezy login keeps the first login's activations", async () => {
+  // Two separate logins, e.g. one per company: neither API key sees the other's keys.
+  const [A, B] = [`live-${randomUUID()}`, `live-${randomUUID()}`];
+  stores[A] = store(false, 3);
+  stores[B] = store(false, 4);
+  const [a, b] = [stores[A].instances[0].attributes.identifier, stores[B].instances[0].attributes.identifier];
+  const kept = () =>
+    q(
+      `select k.ls_id, i.id from instances i join license_keys k on k.id = i.license_key_id
+       where k.tenant_id = $1 and k.ls_id in (3, 4) order by 1`,
+      [tenant],
+    );
+  const validate = (instance_id) =>
+    handleLicenseRequest("validate", { license_key: stores[A].key.attributes.key, instance_id }, false);
+
+  await importFromLemonSqueezy(tenant, A, "http://localhost:3000");
+  await importFromLemonSqueezy(tenant, B, "http://localhost:3000");
+  assert.deepEqual(await kept(), [{ ls_id: 3, id: a }, { ls_id: 4, id: b }]);
+
+  // An unknown instance refreshes A's key with the stored API key, which is now B's and doesn't see A's key.
+  assert.equal((await validate(randomUUID())).status, 404);
+  assert.equal((await validate(a)).body.valid, true);
+  assert.deepEqual(await kept(), [{ ls_id: 3, id: a }, { ls_id: 4, id: b }]);
+
+  stores[B].instances = [];
+  await importFromLemonSqueezy(tenant, B, "http://localhost:3000"); // Sync now, after a deactivation on Lemon Squeezy
+  assert.deepEqual(await kept(), [{ ls_id: 3, id: a }]);
+});
+
+test("a webhook removes the last activation of a key after a deactivation on Lemon Squeezy", async () => {
+  const C = `live-${randomUUID()}`;
+  stores[C] = store(false, 5);
+  await importFromLemonSqueezy(tenant, C, "http://localhost:3000");
+  stores[C].instances = [];
+  stores[C].keyLookups = 1; // the webhook's own lookup of the key answers; a second one would fail
+  await syncLemonSqueezyKey(tenant, 5, false);
+  const left = await q(
+    "select i.id from instances i join license_keys k on k.id = i.license_key_id where k.tenant_id = $1 and k.ls_id = 5",
+    [tenant],
+  );
+  assert.deepEqual(left, []);
+});
+
+test("a refresh keeps an activation imported while it checks the key", async () => {
+  const D = `live-${randomUUID()}`;
+  stores[D] = store(false, 6);
+  const activation = stores[D].instances[0];
+  stores[D].instances = [];
+  await importFromLemonSqueezy(tenant, D, "http://localhost:3000");
+
+  let release;
+  stores[D].keyGate = new Promise((resolve) => (release = resolve));
+  const refresh = refreshInstances(tenant, D, 6); // sees no activations, then waits on its lookup of the key
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  // Meanwhile a device activates on Lemon Squeezy and a webhook imports the activation.
+  stores[D].instances = [activation];
+  stores[D].keyGate = undefined;
+  await syncLemonSqueezyKey(tenant, 6, false);
+  release();
+  await refresh;
+
+  const left = await q(
+    "select i.id from instances i join license_keys k on k.id = i.license_key_id where k.tenant_id = $1 and k.ls_id = 6",
+    [tenant],
+  );
+  assert.deepEqual(left, [{ id: activation.attributes.identifier }]);
 });
