@@ -83,3 +83,17 @@ test("a webhook for a test-mode key syncs it with the test-mode API key", async 
   await syncLemonSqueezyKey(tenant, 2, true); // the live API key can't see this key: Lemon Squeezy would answer 404
   assert.deepEqual(await q("select disabled from license_keys where tenant_id = $1 and ls_id = 2", [tenant]), [{ disabled: true }]);
 });
+
+test("a second Lemon Squeezy login keeps the first login's activations", async () => {
+  const OTHER = `live-${randomUUID()}`; // a separate login, e.g. one per company: its API key doesn't see the first one's keys
+  stores[OTHER] = store(false, 3);
+  stores[LIVE].instances = store(false, 1).instances;
+  const withActivations = () =>
+    q("select k.ls_id from instances i join license_keys k on k.id = i.license_key_id where k.tenant_id = $1 order by 1", [tenant]);
+  await importFromLemonSqueezy(tenant, LIVE, "http://localhost:3000");
+  await importFromLemonSqueezy(tenant, OTHER, "http://localhost:3000");
+  assert.deepEqual(await withActivations(), [{ ls_id: 1 }, { ls_id: 2 }, { ls_id: 3 }]);
+  stores[OTHER].instances = [];
+  await importFromLemonSqueezy(tenant, OTHER, "http://localhost:3000"); // Sync now, after a deactivation on Lemon Squeezy
+  assert.deepEqual(await withActivations(), [{ ls_id: 1 }, { ls_id: 2 }]);
+});
