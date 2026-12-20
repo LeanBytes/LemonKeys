@@ -153,6 +153,9 @@ export function LsSettings({ t, c }: { t: Tenant; c: Counts }) {
               <Submit className="btn-light">Disconnect</Submit>
             </form>
           </div>
+          {c.imported > 0 && (
+            <p className="muted">Keys imported with “Keep syncing” off get their order data when you import them again with the API key.</p>
+          )}
         </>
       )}
       {!(t.ls_api_key && t.ls_test_api_key) && (

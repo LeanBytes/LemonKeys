@@ -17,11 +17,19 @@ export default async function KeyPage({ params, searchParams }: PageProps<"/dash
   const [k] = await q("select * from license_keys where tenant_id = $1 and id = $2", [t.id, id]);
   if (!k) notFound();
   const instances = await q("select * from instances where license_key_id = $1 order by created_at", [k.id]);
+  // Keys imported before order data existed have none until a sync or a new import fills it in.
+  const order = k.ls_record?.order?.attributes;
   const facts: [string, string][] = [
     ["Status", effectiveStatus({ ...k, usage: instances.length }) + (k.test_mode ? " (test mode)" : "")],
     ["Product", `${k.product_name} · ${k.variant_name}`],
     ["IDs (store / product / variant)", `${k.store_id} / ${k.product_id} / ${k.variant_id}`],
     ["Customer", `${k.customer_name} <${k.customer_email}>`],
+    ...(k.source === "lemonsqueezy"
+      ? ([
+          ["Order", order ? `#${order.order_number}` : "Not synced yet"],
+          ["Purchased", order ? day(new Date(order.created_at)) : "Not synced yet"],
+        ] as [string, string][])
+      : []),
     ["Source", k.source + (k.ls_id ? ` (Lemon Squeezy id ${k.ls_id})` : "")],
     ["Created", day(k.created_at)],
     ["Expires", k.expires_at ? day(k.expires_at) : "never"],

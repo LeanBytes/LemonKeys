@@ -29,6 +29,11 @@ const store = (testMode, id) => ({
     },
   },
   item: { id: String(id), type: "order-items", attributes: { product_name: "App", variant_id: 80 + id, variant_name: "Default" } },
+  order: {
+    id: String(id),
+    type: "orders",
+    attributes: { order_number: 1000 + id, identifier: randomUUID(), user_name: "Jane Doe", user_email: "jane@example.com", total: 1500, refunded: false, created_at: "2025-12-31T00:00:00Z" },
+  },
   instances: [
     {
       id: String(id),
@@ -50,11 +55,15 @@ globalThis.fetch = async (url, init) => {
     return new Response("unavailable", { status: 503 });
   // keyGate: the key itself answers only once this promise resolves.
   if (new URL(url).pathname === `/v1/license-keys/${s.key.id}` && s.keyGate) await s.keyGate;
+  // orderFails: the order answers with a 503, as Lemon Squeezy does when it is down.
+  if (new URL(url).pathname === `/v1/orders/${s.order.id}` && s.orderFails) return new Response("unavailable", { status: 503 });
   const body = {
     "/v1/users/me": { data: {}, meta: { test_mode: s.testMode } },
     "/v1/license-keys": { data: [s.key], included: [s.item], meta: page },
     [`/v1/license-keys/${s.key.id}`]: { data: s.key, included: [s.item] },
     "/v1/license-key-instances": { data: instances, meta: page },
+    "/v1/orders": { data: [s.order], meta: page },
+    [`/v1/orders/${s.order.id}`]: { data: s.order },
   }[new URL(url).pathname];
   return body ? Response.json(body) : new Response("not found", { status: 404 });
 };
@@ -158,4 +167,57 @@ test("a refresh keeps an activation imported while it checks the key", async () 
     [tenant],
   );
   assert.deepEqual(left, [{ id: activation.attributes.identifier }]);
+});
+
+// The order a key came from, as Lemon Squeezy sent it, read back the way the dashboard reads it.
+const orderNumber = async (lsId) =>
+  (await q("select ls_record #>> '{order,attributes,order_number}' as n from license_keys where tenant_id = $1 and ls_id = $2", [tenant, lsId]))[0].n;
+const clearOrder = (lsId) => q("update license_keys set ls_record = null where tenant_id = $1 and ls_id = $2", [tenant, lsId]);
+
+const SEVEN = `live-${randomUUID()}`; // a live API key of its own, for key 7
+
+test("an import keeps each key's order and order item as Lemon Squeezy sent them", async () => {
+  stores[SEVEN] = store(false, 7);
+  await importFromLemonSqueezy(tenant, SEVEN, "http://localhost:3000");
+  const [row] = await q("select ls_record from license_keys where tenant_id = $1 and ls_id = 7", [tenant]);
+  assert.equal(row.ls_record.key.attributes.key, stores[SEVEN].key.attributes.key);
+  assert.deepEqual(row.ls_record.order, stores[SEVEN].order);
+  assert.deepEqual(row.ls_record.order_item, stores[SEVEN].item);
+  assert.equal(await orderNumber(7), "1007");
+});
+
+test("a key imported before order data existed gets it on the next import", async () => {
+  await clearOrder(7);
+  assert.equal(await orderNumber(7), null);
+  await importFromLemonSqueezy(tenant, SEVEN, "http://localhost:3000");
+  assert.equal(await orderNumber(7), "1007");
+});
+
+test("a webhook fills in the order of the key it syncs", async () => {
+  await clearOrder(7);
+  await syncLemonSqueezyKey(tenant, 7, false); // the stored live API key is SEVEN's: the last import above
+  assert.equal(await orderNumber(7), "1007");
+});
+
+test("a failed order fetch keeps the stored order and the key still syncs", async () => {
+  const H = `live-${randomUUID()}`;
+  stores[H] = store(false, 9);
+  await importFromLemonSqueezy(tenant, H, "http://localhost:3000");
+  assert.equal(await orderNumber(9), "1009");
+  stores[H].orderFails = true;
+  stores[H].key.attributes.disabled = true;
+  await syncLemonSqueezyKey(tenant, 9, false);
+  assert.equal(await orderNumber(9), "1009");
+  assert.deepEqual(await q("select disabled from license_keys where tenant_id = $1 and ls_id = 9", [tenant]), [{ disabled: true }]);
+});
+
+test("the License API answers without any order data", async () => {
+  const res = await handleLicenseRequest(
+    "validate",
+    { license_key: stores[SEVEN].key.attributes.key, instance_id: stores[SEVEN].instances[0].attributes.identifier },
+    false,
+  );
+  assert.equal(res.body.valid, true);
+  // meta keeps its order_id and order_item_id, as before; only the stored order record must stay out.
+  assert.doesNotMatch(JSON.stringify(res.body), /order_number|ls_record|"order":|"order_item":/);
 });

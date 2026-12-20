@@ -43,8 +43,9 @@ async function list(apiKey: string, path: string, timeout?: number) {
   return out;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function keyRow(k: Res, item: Record<string, any> | undefined) {
+// The key, its order and its order item are kept as Lemon Squeezy sent them: the order is what a seller looks up when a
+// buyer writes in. A missing order leaves ls_record null, and upsertKeys then keeps the value it had.
+function keyRow(k: Res, item: Res | undefined, order: Res | undefined) {
   const a = k.attributes;
   return {
     ls_id: Number(k.id),
@@ -59,26 +60,27 @@ function keyRow(k: Res, item: Record<string, any> | undefined) {
     order_id: a.order_id ?? 0,
     order_item_id: a.order_item_id ?? 0,
     product_id: a.product_id ?? 0,
-    product_name: item?.product_name ?? "",
-    variant_id: item?.variant_id ?? 0,
-    variant_name: item?.variant_name ?? "",
+    product_name: item?.attributes.product_name ?? "",
+    variant_id: item?.attributes.variant_id ?? 0,
+    variant_name: item?.attributes.variant_name ?? "",
     customer_id: a.customer_id ?? 0,
     customer_name: a.user_name ?? "",
     customer_email: a.user_email ?? "",
     test_mode: a.test_mode === true,
+    ls_record: order ? { key: k, order, order_item: item ?? null } : null,
   };
 }
 type KeyRow = ReturnType<typeof keyRow>;
 
 const KEY_COLS =
-  "ls_id bigint, key text, status text, disabled boolean, activation_limit int, expires_at timestamptz, created_at timestamptz, store_id bigint, order_id bigint, order_item_id bigint, product_id bigint, product_name text, variant_id bigint, variant_name text, customer_id bigint, customer_name text, customer_email text, test_mode boolean";
+  "ls_id bigint, key text, status text, disabled boolean, activation_limit int, expires_at timestamptz, created_at timestamptz, store_id bigint, order_id bigint, order_item_id bigint, product_id bigint, product_name text, variant_id bigint, variant_name text, customer_id bigint, customer_name text, customer_email text, test_mode boolean, ls_record jsonb";
 
 async function upsertKeys(tenantId: string, rows: KeyRow[]) {
   for (let i = 0; i < rows.length; i += 500) {
     await q(
       `insert into license_keys (tenant_id, source, ls_id, key, status, disabled, activation_limit, expires_at, created_at,
          store_id, order_id, order_item_id, product_id, product_name, variant_id, variant_name, customer_id, customer_name, customer_email,
-         test_mode)
+         test_mode, ls_record)
        select $1, 'lemonsqueezy', x.* from jsonb_to_recordset($2::jsonb) as x(${KEY_COLS})
        on conflict (tenant_id, ls_id) do update set
          key = excluded.key, status = excluded.status, disabled = excluded.disabled, test_mode = excluded.test_mode,
@@ -87,6 +89,7 @@ async function upsertKeys(tenantId: string, rows: KeyRow[]) {
          product_name = coalesce(nullif(excluded.product_name, ''), license_keys.product_name),
          variant_id = coalesce(nullif(excluded.variant_id, 0), license_keys.variant_id),
          variant_name = coalesce(nullif(excluded.variant_name, ''), license_keys.variant_name),
+         ls_record = coalesce(excluded.ls_record, license_keys.ls_record),
          updated_at = now()`,
       [tenantId, JSON.stringify(rows.slice(i, i + 500))],
     );
@@ -176,12 +179,18 @@ export async function importFromLemonSqueezy(tenantId: string, apiKey: string, a
   await assertPlan(tenantId);
 
   const keys = await list(apiKey, "/v1/license-keys?include=order-item");
-  const items = new Map(keys.included.filter((r) => r.type === "order-items").map((r) => [Number(r.id), r.attributes]));
+  const items = new Map(keys.included.filter((r) => r.type === "order-items").map((r) => [Number(r.id), r]));
   if (keys.data.some((k) => !items.has(k.attributes.order_item_id))) {
     // ponytail: `include` isn't documented for license keys; fall back to listing every order item
-    for (const r of (await list(apiKey, "/v1/order-items")).data) items.set(Number(r.id), r.attributes);
+    for (const r of (await list(apiKey, "/v1/order-items")).data) items.set(Number(r.id), r);
   }
-  const rows = keys.data.map((k) => keyRow(k, items.get(k.attributes.order_item_id)));
+  // Orders only add to the keys: if this list fails, the keys still import and keep the order data they have.
+  const orders = new Map(
+    (await list(apiKey, "/v1/orders").catch(() => ({ data: [] as Res[] }))).data.map((r) => [Number(r.id), r]),
+  );
+  const rows = keys.data.map((k) =>
+    keyRow(k, items.get(k.attributes.order_item_id), orders.get(k.attributes.order_id)),
+  );
   await upsertKeys(tenantId, rows);
 
   const instances = await list(apiKey, "/v1/license-key-instances");
@@ -203,9 +212,13 @@ export async function syncLemonSqueezyKey(tenantId: string, lsKeyId: number, tes
   const apiKey = decrypt(t.api_key);
   const r = await ls<Res>(apiKey, `/v1/license-keys/${lsKeyId}?include=order-item`);
   const item =
-    r.included?.find((x) => x.type === "order-items")?.attributes ??
-    (await ls<Res>(apiKey, `/v1/license-keys/${lsKeyId}/order-item`).catch(() => null))?.data?.attributes;
-  await upsertKeys(tenantId, [keyRow(r.data, item)]);
+    r.included?.find((x) => x.type === "order-items") ??
+    (await ls<Res>(apiKey, `/v1/license-keys/${lsKeyId}/order-item`).catch(() => null))?.data;
+  // A failed order fetch leaves the stored order alone; the key still syncs.
+  const order = r.data.attributes.order_id
+    ? await ls<Res>(apiKey, `/v1/orders/${r.data.attributes.order_id}`).then((d) => d.data, () => undefined)
+    : undefined;
+  await upsertKeys(tenantId, [keyRow(r.data, item, order)]);
   await refreshInstances(tenantId, apiKey, lsKeyId, undefined, true);
   await upsertProducts(tenantId);
   await refreshStanding(tenantId);

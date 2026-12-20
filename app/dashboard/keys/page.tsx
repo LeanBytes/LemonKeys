@@ -50,9 +50,10 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
     `select k.*, (select count(*) from instances i where i.license_key_id = k.id)::int as usage
      from license_keys k
      where k.tenant_id = $1 and ($2 = '' or k.key ilike $2 || '%' or k.customer_email ilike '%' || $2 || '%'
-       or k.customer_name ilike '%' || $2 || '%') and ($4 = '' or k.product_name = $4)
+       or k.customer_name ilike '%' || $2 || '%' or k.ls_record #>> '{order,attributes,order_number}' = $5)
+       and ($4 = '' or k.product_name = $4)
      order by k.created_at desc, k.id desc limit ${PAGE + 1} offset $3`,
-    [t.id, like, (page - 1) * PAGE, product],
+    [t.id, like, (page - 1) * PAGE, product, search],
   );
   const more = rows.length > PAGE;
   const catalog = await productsOf(t.id);
@@ -76,7 +77,7 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
             type="search"
             aria-label="Search keys"
             defaultValue={search}
-            placeholder="Search by key, name or email…"
+            placeholder="Search by key, name, email or order number…"
             className="h-12 w-full rounded-xl border border-zinc-200 bg-white pr-4 pl-12 text-sm placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
           />
           <button aria-label="Search" className="absolute top-1/2 left-3 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:text-zinc-900">
