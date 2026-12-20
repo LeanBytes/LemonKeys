@@ -115,10 +115,11 @@ async function upsertInstances(tenantId: string, instances: Res[], lsKeyIds: num
   );
 }
 
-export async function refreshInstances(tenantId: string, apiKey: string, lsKeyId: number, timeout?: number) {
+// keySeen: the caller already fetched this key with this API key, so it belongs to this login.
+export async function refreshInstances(tenantId: string, apiKey: string, lsKeyId: number, timeout?: number, keySeen = false) {
   const { data } = await list(apiKey, `/v1/license-key-instances?filter[license_key_id]=${lsKeyId}`, timeout);
   // Another login's API key sees no activations of this key either: delete them only if this API key sees the key.
-  if (!data.length) await ls(apiKey, `/v1/license-keys/${lsKeyId}`, {}, timeout);
+  if (!data.length && !keySeen) await ls(apiKey, `/v1/license-keys/${lsKeyId}`, {}, timeout);
   await upsertInstances(tenantId, data, [lsKeyId]);
 }
 
@@ -200,7 +201,7 @@ export async function syncLemonSqueezyKey(tenantId: string, lsKeyId: number, tes
     r.included?.find((x) => x.type === "order-items")?.attributes ??
     (await ls<Res>(apiKey, `/v1/license-keys/${lsKeyId}/order-item`).catch(() => null))?.data?.attributes;
   await upsertKeys(tenantId, [keyRow(r.data, item)]);
-  await refreshInstances(tenantId, apiKey, lsKeyId);
+  await refreshInstances(tenantId, apiKey, lsKeyId, undefined, true);
   await upsertProducts(tenantId);
   await refreshStanding(tenantId);
 }
