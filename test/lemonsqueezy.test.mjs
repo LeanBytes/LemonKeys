@@ -15,6 +15,7 @@ const { importFromLemonSqueezy, refreshInstances, syncLemonSqueezyKey } = await 
 const { handleLicenseRequest } = await import("../lib/license-api.ts");
 const { pool, q } = await import("../lib/db.ts");
 const { decrypt } = await import("../lib/secrets.ts");
+const { updateKeyFields } = await import("../lib/keys.ts");
 
 // The stores of a login. Each key belongs to one of them, and its name comes from that store's own record.
 // The store's revenue and sales totals are in the answer too: none of them may be kept.
@@ -332,4 +333,48 @@ test("the keys search finds a key by its order number, with or without the #, an
   } finally {
     await q("delete from tenants where id = $1", [other]);
   }
+});
+
+test("a buyer's name and email edited on the key page survive Sync now and a webhook", async () => {
+  const E = `live-${randomUUID()}`;
+  stores[E] = store(false, 15);
+  await importFromLemonSqueezy(tenant, E, "http://localhost:3000");
+  const [{ id }] = await q("select id from license_keys where tenant_id = $1 and ls_id = 15", [tenant]);
+  const edited = () =>
+    q("select customer_name, customer_email, customer_edited from license_keys where tenant_id = $1 and ls_id = 15", [tenant]);
+  await updateKeyFields(tenant, id, { disabled: false, activationLimit: 3, customerName: "Jane Buyer", customerEmail: "jane.buyer@example.org" });
+  // Lemon Squeezy now has other values: neither Sync now nor the webhook may bring them back.
+  Object.assign(stores[E].key.attributes, { user_name: "Jane Other", user_email: "other@example.com" });
+  await importFromLemonSqueezy(tenant, E, "http://localhost:3000"); // Sync now
+  const kept = [{ customer_name: "Jane Buyer", customer_email: "jane.buyer@example.org", customer_edited: true }];
+  assert.deepEqual(await edited(), kept);
+  await syncLemonSqueezyKey(tenant, 15, false); // the stored live API key is E's: the last import above
+  assert.deepEqual(await edited(), kept);
+
+  const res = await handleLicenseRequest(
+    "validate",
+    { license_key: stores[E].key.attributes.key, instance_id: stores[E].instances[0].attributes.identifier },
+    false,
+  );
+  assert.equal(res.body.meta.customer_name, "Jane Buyer");
+  assert.equal(res.body.meta.customer_email, "jane.buyer@example.org");
+
+  const { searchKeys } = await import("../lib/keys.ts");
+  assert.deepEqual((await searchKeys(tenant, "jane.buyer@example.org", "", 0, 50)).map((r) => r.ls_id), [15]);
+  assert.deepEqual((await searchKeys(tenant, "Jane Buyer", "", 0, 50)).map((r) => r.ls_id), [15]);
+});
+
+test("a key nobody edited takes Lemon Squeezy's values on sync, and saving unchanged values is not an edit", async () => {
+  const F = `live-${randomUUID()}`;
+  stores[F] = store(false, 16);
+  await importFromLemonSqueezy(tenant, F, "http://localhost:3000");
+  stores[F].key.attributes.user_email = "moved@example.com";
+  await syncLemonSqueezyKey(tenant, 16, false);
+  const row = () => q("select customer_email, customer_edited from license_keys where tenant_id = $1 and ls_id = 16", [tenant]);
+  assert.deepEqual(await row(), [{ customer_email: "moved@example.com", customer_edited: false }]);
+
+  // Saving the page with the values it already shows is not an edit.
+  const [{ id }] = await q("select id from license_keys where tenant_id = $1 and ls_id = 16", [tenant]);
+  await updateKeyFields(tenant, id, { disabled: false, activationLimit: 3, customerName: "Jane Doe", customerEmail: "moved@example.com" });
+  assert.deepEqual(await row(), [{ customer_email: "moved@example.com", customer_edited: false }]);
 });

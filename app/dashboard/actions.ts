@@ -14,6 +14,7 @@ import {
   type IssuedKey,
   type Product,
 } from "@/lib/issuing";
+import { updateKeyFields } from "@/lib/keys";
 import { importFromLemonSqueezy, refreshInstances } from "@/lib/lemonsqueezy";
 import { compareWithLemonSqueezy } from "@/lib/license-api";
 import { connect, connectionsOf, disconnect, isProvider, PROVIDERS } from "@/lib/sales";
@@ -237,12 +238,14 @@ export async function updateKey(fd: FormData) {
   const t = await requireTenant();
   const id = Number(str(fd, "id"));
   await act(`/dashboard/keys/${id}`, async () => {
-    await q("update license_keys set disabled = $3, activation_limit = $4, updated_at = now() where tenant_id = $1 and id = $2", [
-      t.id,
-      id,
-      fd.get("disabled") === "on",
-      intOrNull(str(fd, "activation_limit")),
-    ]);
+    const email = str(fd, "customer_email", 200);
+    if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error("Enter the buyer's email address.");
+    await updateKeyFields(t.id, id, {
+      disabled: fd.get("disabled") === "on",
+      activationLimit: intOrNull(str(fd, "activation_limit")),
+      customerName: str(fd, "customer_name", 200),
+      customerEmail: email,
+    });
   });
 }
 
