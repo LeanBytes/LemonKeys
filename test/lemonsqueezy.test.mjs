@@ -11,7 +11,7 @@ process.env.ENCRYPTION_KEY ??= "test";
 registerHooks({
   resolve: (spec, ctx, next) => next(ctx.parentURL?.endsWith(".ts") && /^\.\.?\/[^.]+$/.test(spec) ? `${spec}.ts` : spec, ctx),
 });
-const { importFromLemonSqueezy, syncLemonSqueezyKey } = await import("../lib/lemonsqueezy.ts");
+const { importFromLemonSqueezy, refreshInstances, syncLemonSqueezyKey } = await import("../lib/lemonsqueezy.ts");
 const { handleLicenseRequest } = await import("../lib/license-api.ts");
 const { pool, q } = await import("../lib/db.ts");
 const { decrypt } = await import("../lib/secrets.ts");
@@ -48,6 +48,8 @@ globalThis.fetch = async (url, init) => {
   // keyLookups: how many more times the key itself answers before Lemon Squeezy fails with a 503.
   if (new URL(url).pathname === `/v1/license-keys/${s.key.id}` && s.keyLookups !== undefined && s.keyLookups-- <= 0)
     return new Response("unavailable", { status: 503 });
+  // keyGate: the key itself answers only once this promise resolves.
+  if (new URL(url).pathname === `/v1/license-keys/${s.key.id}` && s.keyGate) await s.keyGate;
   const body = {
     "/v1/users/me": { data: {}, meta: { test_mode: s.testMode } },
     "/v1/license-keys": { data: [s.key], included: [s.item], meta: page },
@@ -131,4 +133,29 @@ test("a webhook removes the last activation of a key after a deactivation on Lem
     [tenant],
   );
   assert.deepEqual(left, []);
+});
+
+test("a refresh keeps an activation imported while it checks the key", async () => {
+  const D = `live-${randomUUID()}`;
+  stores[D] = store(false, 6);
+  const activation = stores[D].instances[0];
+  stores[D].instances = [];
+  await importFromLemonSqueezy(tenant, D, "http://localhost:3000");
+
+  let release;
+  stores[D].keyGate = new Promise((resolve) => (release = resolve));
+  const refresh = refreshInstances(tenant, D, 6); // sees no activations, then waits on its lookup of the key
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  // Meanwhile a device activates on Lemon Squeezy and a webhook imports the activation.
+  stores[D].instances = [activation];
+  stores[D].keyGate = undefined;
+  await syncLemonSqueezyKey(tenant, 6, false);
+  release();
+  await refresh;
+
+  const left = await q(
+    "select i.id from instances i join license_keys k on k.id = i.license_key_id where k.tenant_id = $1 and k.ls_id = 6",
+    [tenant],
+  );
+  assert.deepEqual(left, [{ id: activation.attributes.identifier }]);
 });

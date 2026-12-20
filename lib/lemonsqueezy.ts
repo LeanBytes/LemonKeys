@@ -117,9 +117,14 @@ async function upsertInstances(tenantId: string, instances: Res[], lsKeyIds: num
 
 // keySeen: the caller already fetched this key with this API key, so it belongs to this login.
 export async function refreshInstances(tenantId: string, apiKey: string, lsKeyId: number, timeout?: number, keySeen = false) {
-  const { data } = await list(apiKey, `/v1/license-key-instances?filter[license_key_id]=${lsKeyId}`, timeout);
+  const path = `/v1/license-key-instances?filter[license_key_id]=${lsKeyId}`;
+  let { data } = await list(apiKey, path, timeout);
   // Another login's API key sees no activations of this key either: delete them only if this API key sees the key.
-  if (!data.length && !keySeen) await ls(apiKey, `/v1/license-keys/${lsKeyId}`, {}, timeout);
+  // Read the list again after that check, so an activation imported meanwhile by another sync isn't deleted.
+  if (!data.length && !keySeen) {
+    await ls(apiKey, `/v1/license-keys/${lsKeyId}`, {}, timeout);
+    ({ data } = await list(apiKey, path, timeout));
+  }
   await upsertInstances(tenantId, data, [lsKeyId]);
 }
 
