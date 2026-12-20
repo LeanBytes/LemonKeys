@@ -53,13 +53,16 @@ export default async function KeyPage({ params, searchParams }: PageProps<"/dash
 
       <form action={updateKey} className="card flex flex-wrap items-end gap-4">
         <input type="hidden" name="id" value={k.id} />
+        {/* What the page showed: the save changes a buyer's name or email only when the seller changed it here. */}
+        <input type="hidden" name="original_customer_name" value={k.customer_name} />
+        <input type="hidden" name="original_customer_email" value={k.customer_email} />
         <label className="text-xs text-zinc-500">
           Customer name
           <input name="customer_name" defaultValue={k.customer_name} className="input w-56" />
         </label>
         <label className="text-xs text-zinc-500">
           Customer email
-          <input name="customer_email" type="email" required defaultValue={k.customer_email} className="input w-64" />
+          <input name="customer_email" inputMode="email" defaultValue={k.customer_email} className="input w-64" />
         </label>
         <label className="text-xs text-zinc-500">
           Activation limit (blank = unlimited)

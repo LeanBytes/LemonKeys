@@ -1,15 +1,36 @@
 import { q } from "./db";
 
-// The fields the key page saves. A name or email that differs from the stored one marks the key as edited, so a sync keeps
-// it. The flag is read from the row before this update, so saving unchanged values leaves it alone.
+// The buyer's name and email from the key page's form. The form carries the values the page showed next to the ones the
+// seller entered: a field the seller did not change is null here, so a sync that changed it after the page was opened is
+// kept. A changed field is trimmed and checked; a name or email is only checked when it was changed.
+export function buyerChange(fd: FormData): { customerName: string | null; customerEmail: string | null } {
+  const field = (k: string) => String(fd.get(k) ?? "");
+  const changed = (k: string) => field(k) !== field(`original_${k}`);
+  let customerName: string | null = null;
+  let customerEmail: string | null = null;
+  if (changed("customer_name")) {
+    customerName = field("customer_name").trim();
+    if (customerName.length > 200) throw new Error("The buyer's name is longer than 200 characters.");
+  }
+  if (changed("customer_email")) {
+    customerEmail = field("customer_email").trim();
+    if (!/^\S+@\S+\.\S+$/.test(customerEmail)) throw new Error("Enter the buyer's email address.");
+    if (customerEmail.length > 200) throw new Error("The buyer's email address is longer than 200 characters.");
+  }
+  return { customerName, customerEmail };
+}
+
+// The fields the key page saves. A name or email that was changed (not null) is written and marks the key as edited, so a
+// sync keeps it. Null leaves the stored value alone.
 export function updateKeyFields(
   tenantId: string,
   id: number,
-  f: { disabled: boolean; activationLimit: number | null; customerName: string; customerEmail: string },
+  f: { disabled: boolean; activationLimit: number | null; customerName: string | null; customerEmail: string | null },
 ) {
   return q(
-    `update license_keys set disabled = $3, activation_limit = $4, customer_name = $5, customer_email = $6,
-       customer_edited = customer_edited or customer_name is distinct from $5 or customer_email is distinct from $6,
+    `update license_keys set disabled = $3, activation_limit = $4,
+       customer_name = coalesce($5::text, customer_name), customer_email = coalesce($6::text, customer_email),
+       customer_edited = customer_edited or $5::text is not null or $6::text is not null,
        updated_at = now()
      where tenant_id = $1 and id = $2`,
     [tenantId, id, f.disabled, f.activationLimit, f.customerName, f.customerEmail],
