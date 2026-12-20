@@ -53,6 +53,17 @@ export default async function KeyPage({ params, searchParams }: PageProps<"/dash
 
       <form action={updateKey} className="card flex flex-wrap items-end gap-4">
         <input type="hidden" name="id" value={k.id} />
+        {/* What the page showed: the save changes a buyer's name or email only when the seller changed it here. */}
+        <input type="hidden" name="original_customer_name" value={k.customer_name} />
+        <input type="hidden" name="original_customer_email" value={k.customer_email} />
+        <label className="text-xs text-zinc-500">
+          Customer name
+          <input name="customer_name" defaultValue={k.customer_name} className="input w-56" />
+        </label>
+        <label className="text-xs text-zinc-500">
+          Customer email
+          <input name="customer_email" inputMode="email" defaultValue={k.customer_email} className="input w-64" />
+        </label>
         <label className="text-xs text-zinc-500">
           Activation limit (blank = unlimited)
           <input name="activation_limit" type="number" min="1" defaultValue={k.activation_limit ?? ""} className="input w-48" />
@@ -61,7 +72,11 @@ export default async function KeyPage({ params, searchParams }: PageProps<"/dash
           <input type="checkbox" name="disabled" defaultChecked={k.disabled} /> Disabled
         </label>
         <Submit className="btn-light">Save</Submit>
-        {k.ls_id && <p className="muted w-full">While Lemon Squeezy is connected, a sync overwrites these with the Lemon Squeezy values.</p>}
+        {k.ls_id && (
+          <p className="muted w-full">
+            While Lemon Squeezy is connected, a sync overwrites the activation limit and Disabled. A name or email you edit here stays.
+          </p>
+        )}
       </form>
 
       <section className="card">

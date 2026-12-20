@@ -46,7 +46,7 @@ export default async function Claim({ params, searchParams }: PageProps<"/claim/
               </p>
               <p className="mt-2 break-all rounded-lg bg-zinc-100 p-3 font-mono text-lg select-all">{k.key}</p>
               <p className="muted mt-2">
-                Activations: {k.activation_limit ?? "unlimited"}.{k.emailed_at && ` A copy is in your inbox (${k.customer_email}).`}
+                Activations: {k.activation_limit ?? "unlimited"}.{k.emailed_at && " A copy was sent by email."}
               </p>
             </li>
           ))}

@@ -15,6 +15,7 @@ const { importFromLemonSqueezy, refreshInstances, syncLemonSqueezyKey } = await 
 const { handleLicenseRequest } = await import("../lib/license-api.ts");
 const { pool, q } = await import("../lib/db.ts");
 const { decrypt } = await import("../lib/secrets.ts");
+const { buyerChange, searchKeys, updateKeyFields } = await import("../lib/keys.ts");
 
 // The stores of a login. Each key belongs to one of them, and its name comes from that store's own record.
 // The store's revenue and sales totals are in the answer too: none of them may be kept.
@@ -332,4 +333,177 @@ test("the keys search finds a key by its order number, with or without the #, an
   } finally {
     await q("delete from tenants where id = $1", [other]);
   }
+});
+
+// The key page's form as the browser sends it: the values it showed, and the ones the seller entered.
+const keyForm = (shown, entered) => {
+  const fd = new FormData();
+  fd.set("original_customer_name", shown.name);
+  fd.set("customer_name", entered.name);
+  fd.set("original_customer_email", shown.email);
+  fd.set("customer_email", entered.email);
+  return fd;
+};
+const storedBuyer = (ls) =>
+  q(
+    "select customer_name, customer_email, customer_name_edited, customer_email_edited from license_keys where tenant_id = $1 and ls_id = $2",
+    [tenant, ls],
+  );
+
+test("a buyer's name and email edited on the key page survive Sync now and a webhook", async () => {
+  const E = `live-${randomUUID()}`;
+  stores[E] = store(false, 15);
+  await importFromLemonSqueezy(tenant, E, "http://localhost:3000");
+  const [{ id, customer_name, customer_email }] = await q(
+    "select id, customer_name, customer_email from license_keys where tenant_id = $1 and ls_id = 15",
+    [tenant],
+  );
+  const edited = () => storedBuyer(15);
+  const entered = { name: "Jane Buyer", email: "jane.buyer@example.org" };
+  await updateKeyFields(tenant, id, {
+    disabled: false,
+    activationLimit: 3,
+    ...buyerChange(keyForm({ name: customer_name, email: customer_email }, entered)),
+  });
+  // Lemon Squeezy now has other values: neither Sync now nor the webhook may bring them back.
+  Object.assign(stores[E].key.attributes, { user_name: "Jane Other", user_email: "other@example.com" });
+  await importFromLemonSqueezy(tenant, E, "http://localhost:3000"); // Sync now
+  const kept = [
+    { customer_name: "Jane Buyer", customer_email: "jane.buyer@example.org", customer_name_edited: true, customer_email_edited: true },
+  ];
+  assert.deepEqual(await edited(), kept);
+  await syncLemonSqueezyKey(tenant, 15, false); // the stored live API key is E's: the last import above
+  assert.deepEqual(await edited(), kept);
+
+  const res = await handleLicenseRequest(
+    "validate",
+    { license_key: stores[E].key.attributes.key, instance_id: stores[E].instances[0].attributes.identifier },
+    false,
+  );
+  assert.equal(res.body.meta.customer_name, "Jane Buyer");
+  assert.equal(res.body.meta.customer_email, "jane.buyer@example.org");
+
+  assert.deepEqual((await searchKeys(tenant, "jane.buyer@example.org", "", 0, 50)).map((r) => r.ls_id), [15]);
+  assert.deepEqual((await searchKeys(tenant, "Jane Buyer", "", 0, 50)).map((r) => r.ls_id), [15]);
+});
+
+test("editing only a buyer's email keeps it through a sync, and the name still follows Lemon Squeezy", async () => {
+  const K = `live-${randomUUID()}`;
+  stores[K] = store(false, 20);
+  await importFromLemonSqueezy(tenant, K, "http://localhost:3000");
+  const [{ id, customer_name, customer_email }] = await q(
+    "select id, customer_name, customer_email from license_keys where tenant_id = $1 and ls_id = 20",
+    [tenant],
+  );
+  const shown = { name: customer_name, email: customer_email };
+  await updateKeyFields(tenant, id, {
+    disabled: false,
+    activationLimit: 3,
+    ...buyerChange(keyForm(shown, { name: customer_name, email: "jane.new@example.org" })),
+  });
+  // Lemon Squeezy changes the name and its own email: the edited email stays, the name takes Lemon Squeezy's value.
+  Object.assign(stores[K].key.attributes, { user_name: "Jane Other", user_email: "other@example.com" });
+  await importFromLemonSqueezy(tenant, K, "http://localhost:3000"); // Sync now
+  await syncLemonSqueezyKey(tenant, 20, false); // the webhook
+  assert.deepEqual(await storedBuyer(20), [
+    { customer_name: "Jane Other", customer_email: "jane.new@example.org", customer_name_edited: false, customer_email_edited: true },
+  ]);
+});
+
+test("a key nobody edited takes Lemon Squeezy's values on sync, and saving unchanged values is not an edit", async () => {
+  const F = `live-${randomUUID()}`;
+  stores[F] = store(false, 16);
+  await importFromLemonSqueezy(tenant, F, "http://localhost:3000");
+  stores[F].key.attributes.user_email = "moved@example.com";
+  await syncLemonSqueezyKey(tenant, 16, false);
+  const row = () => q("select customer_email, customer_email_edited from license_keys where tenant_id = $1 and ls_id = 16", [tenant]);
+  assert.deepEqual(await row(), [{ customer_email: "moved@example.com", customer_email_edited: false }]);
+
+  // Saving the page with the values it already shows is not an edit.
+  const [{ id }] = await q("select id from license_keys where tenant_id = $1 and ls_id = 16", [tenant]);
+  const shown = { name: "", email: "moved@example.com" };
+  await updateKeyFields(tenant, id, { disabled: false, activationLimit: 3, ...buyerChange(keyForm(shown, shown)) });
+  assert.deepEqual(await row(), [{ customer_email: "moved@example.com", customer_email_edited: false }]);
+});
+
+test("a save of the key page that leaves the buyer's details alone keeps a sync that came after the page was opened", async () => {
+  const G = `live-${randomUUID()}`;
+  stores[G] = store(false, 17);
+  await importFromLemonSqueezy(tenant, G, "http://localhost:3000");
+  const [{ id, customer_name, customer_email }] = await q(
+    "select id, customer_name, customer_email from license_keys where tenant_id = $1 and ls_id = 17",
+    [tenant],
+  );
+  // The page is opened showing the stored values; then a webhook changes the email.
+  stores[G].key.attributes.user_email = "changed@example.com";
+  await syncLemonSqueezyKey(tenant, 17, false);
+  // The seller saves only the activation limit, from the old page.
+  const shown = { name: customer_name, email: customer_email };
+  await updateKeyFields(tenant, id, { disabled: false, activationLimit: 3, ...buyerChange(keyForm(shown, shown)) });
+  assert.deepEqual(await storedBuyer(17), [
+    { customer_name, customer_email: "changed@example.com", customer_name_edited: false, customer_email_edited: false },
+  ]);
+});
+
+test("saving the key page checks only the buyer's details the seller changed", async () => {
+  const H = `live-${randomUUID()}`;
+  stores[H] = store(false, 18);
+  await importFromLemonSqueezy(tenant, H, "http://localhost:3000");
+  const [{ id }] = await q("select id from license_keys where tenant_id = $1 and ls_id = 18", [tenant]);
+  // Values a sync can store, which the page can't have entered: a name over 200 characters and no email.
+  const longName = "Jane ".repeat(41).trim(); // 204 characters
+  assert.ok(longName.length > 200);
+  await q("update license_keys set customer_name = $3, customer_email = '' where tenant_id = $1 and id = $2", [tenant, id, longName]);
+  const stored = () =>
+    q("select customer_name, customer_email, customer_name_edited, customer_email_edited, disabled from license_keys where id = $1", [id]);
+  const shown = { name: longName, email: "" };
+
+  // Disabling the key with the values unchanged saves, and leaves them alone.
+  await updateKeyFields(tenant, id, { disabled: true, activationLimit: null, ...buyerChange(keyForm(shown, shown)) });
+  const untouched = [
+    { customer_name: longName, customer_email: "", customer_name_edited: false, customer_email_edited: false, disabled: true },
+  ];
+  assert.deepEqual(await stored(), untouched);
+
+  // A new email must be a valid one; a new name must fit in 200 characters. Nothing is saved when either fails.
+  const bad = [
+    [{ name: longName, email: "jane" }, "Enter the buyer's email address."],
+    [{ name: longName, email: "x".repeat(190) + "@example.com" }, "The buyer's email address is longer than 200 characters."],
+    [{ name: "y".repeat(201), email: "" }, "The buyer's name is longer than 200 characters."],
+  ];
+  for (const [entered, message] of bad) {
+    assert.throws(() => buyerChange(keyForm(shown, entered)), { message });
+  }
+  assert.deepEqual(await stored(), untouched);
+});
+
+test("a changed buyer's email must be one address, and adding a space to the shown address is not an edit", async () => {
+  const I = `live-${randomUUID()}`;
+  stores[I] = store(false, 19);
+  await importFromLemonSqueezy(tenant, I, "http://localhost:3000");
+  const [{ id, customer_name, customer_email }] = await q(
+    "select id, customer_name, customer_email from license_keys where tenant_id = $1 and ls_id = 19",
+    [tenant],
+  );
+  const shown = { name: customer_name, email: customer_email };
+  // Not one address: a second "@", a list of addresses, or a space inside. Nothing is saved.
+  for (const email of ["jane@@example.org", "first@example.org,second@example.org", "jane @example.org"]) {
+    assert.throws(() => buyerChange(keyForm(shown, { name: customer_name, email })), {
+      message: "Enter the buyer's email address.",
+    });
+  }
+
+  // The address as shown, with a trailing space: unchanged, so it is saved without marking the key edited.
+  await updateKeyFields(tenant, id, {
+    disabled: false,
+    activationLimit: 3,
+    ...buyerChange(keyForm(shown, { name: customer_name, email: `${customer_email} ` })),
+  });
+  const notEdited = { customer_name_edited: false, customer_email_edited: false };
+  assert.deepEqual(await storedBuyer(19), [{ customer_name, customer_email, ...notEdited }]);
+
+  // A webhook that changes the address after the page was opened is not undone by that save.
+  stores[I].key.attributes.user_email = "after-page@example.com";
+  await syncLemonSqueezyKey(tenant, 19, false);
+  assert.deepEqual(await storedBuyer(19), [{ customer_name, customer_email: "after-page@example.com", ...notEdited }]);
 });
