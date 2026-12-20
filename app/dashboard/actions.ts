@@ -122,7 +122,8 @@ export async function importLemonSqueezy(fd: FormData) {
         : " Webhooks not registered: this instance has no public https URL yet.";
     const test = rs.filter((r) => r.testMode).reduce((n, r) => n + r.keys, 0);
     const inTest = test ? ` (${test.toLocaleString("en")} in test mode)` : "";
-    return `Imported ${sum("keys")} keys${inTest} and ${sum("instances")} activations.${sync}`;
+    const orders = rs.every((r) => r.orderDataComplete) ? "" : " Lemon Squeezy didn't send all order data: run Sync now again.";
+    return `Imported ${sum("keys")} keys${inTest} and ${sum("instances")} activations.${sync}${orders}`;
   });
 }
 
