@@ -13,7 +13,7 @@ export const metadata = pageMeta(
 export default function Privacy() {
   if (!hosted) notFound(); // LeanBytes' texts belong to lemonkeys.io, not to self-hosted instances
   return (
-    <Legal title="Privacy policy" effective="December 11, 2026">
+    <Legal title="Privacy policy" effective="December 20, 2026">
       <h2>1. Who we are</h2>
       <p>
         LeanBytes UG (haftungsbeschränkt), Sindelfingen, Germany, runs LemonKeys at lemonkeys.io. Represented by Stephan Arenswald.{" "}
@@ -69,8 +69,12 @@ export default function Privacy() {
       <h2>5. Keys and buyer data we hold for sellers</h2>
       <p>
         Sellers keep their license keys with us together with the buyer details that come with them: name, email address, order and
-        customer numbers, the product bought, and the activations an app reports, with the device name and date. Sellers bring this
-        in from Lemon Squeezy, Stripe, Paddle, Polar or Dodo Payments, or enter it themselves. When a seller sells through Stripe,
+        customer numbers, the product bought, and the activations an app reports, with the device name and date. For keys sold
+        through Lemon Squeezy we also keep the order the key came from, as Lemon Squeezy sent it: order number, purchase date,
+        price, currency, tax, refund status, the store's ID and name, the buyer name and email, a signed link to the buyer's
+        receipt, and any affiliate's identifiers and commission. The product and variant bought go with it. It is as of the last
+        import, sync or webhook, so a refund made later shows only after the next one. Sellers bring
+        this in from Lemon Squeezy, Stripe, Paddle, Polar or Dodo Payments, or enter it themselves. When a seller sells through Stripe,
         Paddle, Polar or Dodo Payments, we read the checkout to issue the key and email it to the buyer.
       </p>
       <p>
@@ -100,8 +104,8 @@ export default function Privacy() {
         requires.
       </p>
       <p>
-        The Lemon Squeezy and payment-provider accounts you connect are yours. We use the API keys you give us only to read your keys,
-        products and checkouts, and to register and remove the webhooks LemonKeys needs.
+        The Lemon Squeezy and payment-provider accounts you connect are yours. We use the API keys you give us only to read your license
+        keys, orders, products, stores and checkouts, and to register and remove the webhooks LemonKeys needs.
       </p>
 
       <h2>7. Your rights</h2>

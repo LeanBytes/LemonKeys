@@ -13,7 +13,7 @@ export const metadata = pageMeta(
 export default function Dpa() {
   if (!hosted) notFound(); // LeanBytes' texts belong to lemonkeys.io, not to self-hosted instances
   return (
-    <Legal title="Data processing agreement" effective="December 9, 2026">
+    <Legal title="Data processing agreement" effective="December 20, 2026">
       <p>
         This agreement is between you, the seller using the hosted LemonKeys service (the controller), and LeanBytes UG
         (haftungsbeschränkt), Sindelfingen, Germany (we, the processor). It forms part of the <Link href="/terms">terms of service</Link>{" "}
@@ -35,7 +35,9 @@ export default function Dpa() {
         </li>
         <li>
           <strong>Data:</strong> name, email address, order and customer numbers, products bought, license keys, activations with
-          device name and date, and the content of key emails.
+          device name and date, and the content of key emails. For keys sold through Lemon Squeezy, also the order as Lemon Squeezy
+          sent it: order number, purchase date, price, currency, tax, refund status, the store's ID and name, the buyer name and
+          email, a signed link to the buyer's receipt, and any affiliate's identifiers and commission.
         </li>
       </ul>
       <p>We do not process special categories of personal data.</p>

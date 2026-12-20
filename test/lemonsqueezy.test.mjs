@@ -16,19 +16,34 @@ const { handleLicenseRequest } = await import("../lib/license-api.ts");
 const { pool, q } = await import("../lib/db.ts");
 const { decrypt } = await import("../lib/secrets.ts");
 
+// The stores of a login. Each key belongs to one of them, and its name comes from that store's own record.
+// The store's revenue and sales totals are in the answer too: none of them may be kept.
+const STORE_LIST = [
+  {
+    id: "1",
+    type: "stores",
+    attributes: { name: "Test store", total_revenue: 990000, thirty_day_revenue: 12000, total_sales: 9, thirty_day_sales: 1, plan: "pro" },
+  },
+];
 // One license key with one activation, as a store in one mode returns them.
-const store = (testMode, id) => ({
+const store = (testMode, id, { storeId = 1, storeList = STORE_LIST } = {}) => ({
   testMode,
+  lsStores: storeList,
   key: {
     id: String(id),
     type: "license-keys",
     attributes: {
       key: randomUUID(), status: "active", disabled: false, activation_limit: 3, expires_at: null,
-      created_at: "2026-01-01T00:00:00Z", store_id: 1, order_id: id, order_item_id: id, product_id: 70 + id, customer_id: 1,
+      created_at: "2026-01-01T00:00:00Z", store_id: storeId, order_id: id, order_item_id: id, product_id: 70 + id, customer_id: 1,
       user_name: "Jane Doe", user_email: "jane@example.com", test_mode: testMode,
     },
   },
   item: { id: String(id), type: "order-items", attributes: { product_name: "App", variant_id: 80 + id, variant_name: "Default" } },
+  order: {
+    id: String(id),
+    type: "orders",
+    attributes: { order_number: 1000 + id, identifier: randomUUID(), user_name: "Jane Doe", user_email: "jane@example.com", total: 1500, refunded: false, created_at: "2025-12-31T00:00:00Z" },
+  },
   instances: [
     {
       id: String(id),
@@ -50,12 +65,34 @@ globalThis.fetch = async (url, init) => {
     return new Response("unavailable", { status: 503 });
   // keyGate: the key itself answers only once this promise resolves.
   if (new URL(url).pathname === `/v1/license-keys/${s.key.id}` && s.keyGate) await s.keyGate;
+  // orderFails: the order answers with a 503, as Lemon Squeezy does when it is down.
+  if (new URL(url).pathname === `/v1/orders/${s.order.id}` && s.orderFails) return new Response("unavailable", { status: 503 });
+  const { pathname, searchParams } = new URL(url);
+  // itemFails: the key's order item can't be read, neither with the key nor on its own.
+  if (pathname === `/v1/license-keys/${s.key.id}/order-item` && s.itemFails) return new Response("unavailable", { status: 503 });
+  // itemNull: the order item answers 200 with no data, as JSON:API allows for an empty related resource.
+  if (pathname === `/v1/license-keys/${s.key.id}/order-item` && s.itemNull) return Response.json({ data: null });
+  // ordersPage2Fails: the second page of orders answers with a 503, after the first one.
+  if (pathname === "/v1/orders" && s.ordersPage2Fails && searchParams.get("page[number]") === "2")
+    return new Response("unavailable", { status: 503 });
+  const one = pathname.match(/^\/v1\/stores\/(\d+)$/);
+  if (one) {
+    const found = s.lsStores.find((x) => x.id === one[1]);
+    return found ? Response.json({ data: found }) : new Response("not found", { status: 404 });
+  }
   const body = {
     "/v1/users/me": { data: {}, meta: { test_mode: s.testMode } },
     "/v1/license-keys": { data: [s.key], included: [s.item], meta: page },
-    [`/v1/license-keys/${s.key.id}`]: { data: s.key, included: [s.item] },
+    [`/v1/license-keys/${s.key.id}`]: { data: s.key, included: s.itemFails || s.itemNull ? undefined : [s.item] },
     "/v1/license-key-instances": { data: instances, meta: page },
-  }[new URL(url).pathname];
+    // ordersOmitted / storesOmitted: the list answers 200 but leaves out this login's order and store.
+    "/v1/orders": {
+      data: s.ordersOmitted ? [] : [s.order],
+      meta: { page: { lastPage: s.ordersPage2Fails ? 2 : 1, total: 1 } },
+    },
+    [`/v1/orders/${s.order.id}`]: { data: s.order },
+    "/v1/stores": { data: s.storesOmitted ? [] : s.lsStores, meta: page },
+  }[pathname];
   return body ? Response.json(body) : new Response("not found", { status: 404 });
 };
 
@@ -158,4 +195,141 @@ test("a refresh keeps an activation imported while it checks the key", async () 
     [tenant],
   );
   assert.deepEqual(left, [{ id: activation.attributes.identifier }]);
+});
+
+// The order a key came from, as Lemon Squeezy sent it, read back the way the dashboard reads it.
+const orderNumber = async (lsId) =>
+  (await q("select ls_record #>> '{order,attributes,order_number}' as n from license_keys where tenant_id = $1 and ls_id = $2", [tenant, lsId]))[0].n;
+const clearOrder = (lsId) => q("update license_keys set ls_record = null where tenant_id = $1 and ls_id = $2", [tenant, lsId]);
+
+const SEVEN = `live-${randomUUID()}`; // a live API key of its own, for key 7
+
+test("an import keeps each key's order and order item as Lemon Squeezy sent them", async () => {
+  stores[SEVEN] = store(false, 7);
+  await importFromLemonSqueezy(tenant, SEVEN, "http://localhost:3000");
+  const [row] = await q("select ls_record from license_keys where tenant_id = $1 and ls_id = 7", [tenant]);
+  assert.equal(row.ls_record.key.attributes.key, stores[SEVEN].key.attributes.key);
+  assert.deepEqual(row.ls_record.order, stores[SEVEN].order);
+  assert.deepEqual(row.ls_record.order_item, stores[SEVEN].item);
+  // Only the store's ID and name are kept: its revenue and sales totals stay out.
+  assert.deepEqual(row.ls_record.store, { id: "1", type: "stores", attributes: { name: "Test store" } });
+  assert.equal(await orderNumber(7), "1007");
+});
+
+test("a key imported before order data existed gets it on the next import", async () => {
+  await clearOrder(7);
+  assert.equal(await orderNumber(7), null);
+  await importFromLemonSqueezy(tenant, SEVEN, "http://localhost:3000");
+  assert.equal(await orderNumber(7), "1007");
+});
+
+test("a webhook fills in the order of the key it syncs", async () => {
+  await clearOrder(7);
+  await syncLemonSqueezyKey(tenant, 7, false); // the stored live API key is SEVEN's: the last import above
+  assert.equal(await orderNumber(7), "1007");
+});
+
+test("a failed order fetch keeps the stored order and the key still syncs", async () => {
+  const H = `live-${randomUUID()}`;
+  stores[H] = store(false, 9);
+  await importFromLemonSqueezy(tenant, H, "http://localhost:3000");
+  assert.equal(await orderNumber(9), "1009");
+  stores[H].orderFails = true;
+  stores[H].key.attributes.disabled = true;
+  await syncLemonSqueezyKey(tenant, 9, false);
+  assert.equal(await orderNumber(9), "1009");
+  assert.deepEqual(await q("select disabled from license_keys where tenant_id = $1 and ls_id = 9", [tenant]), [{ disabled: true }]);
+});
+
+test("the License API answers without any order data", async () => {
+  const res = await handleLicenseRequest(
+    "validate",
+    { license_key: stores[SEVEN].key.attributes.key, instance_id: stores[SEVEN].instances[0].attributes.identifier },
+    false,
+  );
+  assert.equal(res.body.valid, true);
+  // meta keeps its order_id and order_item_id, as before; only the stored order record must stay out.
+  assert.doesNotMatch(JSON.stringify(res.body), /order_number|ls_record|"order":|"order_item":/);
+});
+
+test("a sync whose order item can't be read, or answers empty, keeps the stored order item", async () => {
+  const I = `live-${randomUUID()}`;
+  stores[I] = store(false, 11);
+  await importFromLemonSqueezy(tenant, I, "http://localhost:3000"); // the stored key for the syncs below
+  for (const failure of [{ itemFails: true }, { itemNull: true }]) {
+    Object.assign(stores[I], { itemFails: false, itemNull: false }, failure);
+    stores[I].key.attributes.disabled = true;
+    await syncLemonSqueezyKey(tenant, 11, false);
+    const [row] = await q("select ls_record, disabled from license_keys where tenant_id = $1 and ls_id = 11", [tenant]);
+    assert.deepEqual(row.ls_record.order_item, stores[I].item, JSON.stringify(failure));
+    assert.equal(row.ls_record.order.attributes.order_number, 1011);
+    assert.equal(row.disabled, true); // the key itself still synced
+  }
+});
+
+test("a key gets the name of its own store, on a one-time import and on a webhook", async () => {
+  const S = `live-${randomUUID()}`;
+  const storeList = [
+    { id: "21", type: "stores", attributes: { name: "Alpha" } },
+    { id: "22", type: "stores", attributes: { name: "Beta" } },
+  ];
+  stores[S] = store(false, 12, { storeId: 22, storeList });
+  const name = () =>
+    q("select ls_record #>> '{store,attributes,name}' as n from license_keys where tenant_id = $1 and ls_id = 12", [tenant]);
+  await importFromLemonSqueezy(tenant, S, "http://localhost:3000", false); // a one-time import: no key stored
+  assert.deepEqual(await name(), [{ n: "Beta" }]);
+  await importFromLemonSqueezy(tenant, S, "http://localhost:3000"); // keeps syncing: the key is stored
+  // Rename the store before the webhook: a webhook that kept the stored name would still say Beta.
+  storeList[1].attributes.name = "Gamma";
+  stores[S].key.attributes.disabled = true;
+  await syncLemonSqueezyKey(tenant, 12, false);
+  assert.deepEqual(await name(), [{ n: "Gamma" }]);
+});
+
+test("a list that leaves out a key's order or store reports the order data as incomplete", async () => {
+  const M = `live-${randomUUID()}`;
+  stores[M] = store(false, 14);
+  stores[M].ordersOmitted = true; // the orders list answers 200 without this key's order
+  const first = await importFromLemonSqueezy(tenant, M, "http://localhost:3000");
+  assert.equal(first.orderDataComplete, false);
+  assert.equal(await orderNumber(14), null);
+
+  stores[M].ordersOmitted = false;
+  stores[M].storesOmitted = true; // the stores list answers 200 without this key's store
+  stores[M].key.attributes.disabled = true;
+  const second = await importFromLemonSqueezy(tenant, M, "http://localhost:3000");
+  assert.equal(second.orderDataComplete, false);
+  assert.equal(await orderNumber(14), "1014");
+  assert.deepEqual(await q("select disabled from license_keys where tenant_id = $1 and ls_id = 14", [tenant]), [{ disabled: true }]);
+});
+
+test("a failed page of orders keeps the keys and reports that the order data is incomplete", async () => {
+  const P = `live-${randomUUID()}`;
+  stores[P] = store(false, 13);
+  assert.equal((await importFromLemonSqueezy(tenant, P, "http://localhost:3000")).orderDataComplete, true);
+  assert.equal(await orderNumber(13), "1013");
+  stores[P].ordersPage2Fails = true;
+  stores[P].key.attributes.disabled = true;
+  const result = await importFromLemonSqueezy(tenant, P, "http://localhost:3000");
+  assert.equal(result.orderDataComplete, false);
+  assert.equal(await orderNumber(13), "1013"); // the order it had stays
+  assert.deepEqual(await q("select disabled from license_keys where tenant_id = $1 and ls_id = 13", [tenant]), [{ disabled: true }]);
+});
+
+test("the keys search finds a key by its order number, with or without the #, and only within its seller", async () => {
+  const { searchKeys } = await import("../lib/keys.ts");
+  // Another seller has a key with the same order number: it must not be found.
+  const other = `test-${randomUUID()}`;
+  const OTHER = `live-${randomUUID()}`;
+  stores[OTHER] = store(false, 7);
+  await q("insert into tenants (id) values ($1)", [other]);
+  try {
+    await importFromLemonSqueezy(other, OTHER, "http://localhost:3000");
+    for (const search of ["1007", "#1007"]) {
+      const rows = await searchKeys(tenant, search, "", 0, 50);
+      assert.deepEqual(rows.map((r) => [r.tenant_id, r.ls_id]), [[tenant, 7]], search);
+    }
+  } finally {
+    await q("delete from tenants where id = $1", [other]);
+  }
 });

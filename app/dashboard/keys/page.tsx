@@ -3,6 +3,7 @@ import { FilterSelect } from "@/components/filter-select";
 import { Flash, one } from "@/components/ui";
 import { requireTenant } from "@/lib/auth";
 import { q } from "@/lib/db";
+import { searchKeys } from "@/lib/keys";
 import { effectiveStatus } from "@/lib/license-api";
 import { PROVIDERS } from "@/lib/sales";
 import { IssueKey, products as productsOf } from "../parts";
@@ -36,7 +37,6 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
   const search = one(sp.q).trim();
   const n = Number(one(sp.page));
   const page = Number.isSafeInteger(n) && n > 1 ? n : 1; // a hand-typed ?page=1.5 would break the query
-  const like = search.replace(/[\\%_]/g, "\\$&");
   // The product names that have keys. By name, not ID: products added in the dashboard get one ID per variant.
   // ponytail: reads all of the seller's keys; add an index on (tenant_id, product_name) once sellers have 100k+ keys.
   const products = (
@@ -46,14 +46,7 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
     )
   ).map((p) => p.product_name);
   const product = products.includes(one(sp.product)) ? one(sp.product) : ""; // the dropdown can only show a listed one
-  const rows = await q(
-    `select k.*, (select count(*) from instances i where i.license_key_id = k.id)::int as usage
-     from license_keys k
-     where k.tenant_id = $1 and ($2 = '' or k.key ilike $2 || '%' or k.customer_email ilike '%' || $2 || '%'
-       or k.customer_name ilike '%' || $2 || '%') and ($4 = '' or k.product_name = $4)
-     order by k.created_at desc, k.id desc limit ${PAGE + 1} offset $3`,
-    [t.id, like, (page - 1) * PAGE, product],
-  );
+  const rows = await searchKeys(t.id, search, product, (page - 1) * PAGE, PAGE + 1);
   const more = rows.length > PAGE;
   const catalog = await productsOf(t.id);
   const link = (p: number) => `/dashboard/keys?${new URLSearchParams({ q: search, product, page: String(p) })}`;
@@ -76,7 +69,7 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
             type="search"
             aria-label="Search keys"
             defaultValue={search}
-            placeholder="Search by key, name or email…"
+            placeholder="Search by key, name, email or order number…"
             className="h-12 w-full rounded-xl border border-zinc-200 bg-white pr-4 pl-12 text-sm placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
           />
           <button aria-label="Search" className="absolute top-1/2 left-3 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:text-zinc-900">
