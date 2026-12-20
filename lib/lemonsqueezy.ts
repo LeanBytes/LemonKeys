@@ -91,8 +91,8 @@ async function upsertKeys(tenantId: string, rows: KeyRow[]) {
        on conflict (tenant_id, ls_id) do update set
          key = excluded.key, status = excluded.status, disabled = excluded.disabled, test_mode = excluded.test_mode,
          activation_limit = excluded.activation_limit, expires_at = excluded.expires_at,
-         customer_name = case when license_keys.customer_edited then license_keys.customer_name else excluded.customer_name end,
-         customer_email = case when license_keys.customer_edited then license_keys.customer_email else excluded.customer_email end,
+         customer_name = case when license_keys.customer_name_edited then license_keys.customer_name else excluded.customer_name end,
+         customer_email = case when license_keys.customer_email_edited then license_keys.customer_email else excluded.customer_email end,
          product_name = coalesce(nullif(excluded.product_name, ''), license_keys.product_name),
          variant_id = coalesce(nullif(excluded.variant_id, 0), license_keys.variant_id),
          variant_name = coalesce(nullif(excluded.variant_name, ''), license_keys.variant_name),

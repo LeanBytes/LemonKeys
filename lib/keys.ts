@@ -18,8 +18,8 @@ export function buyerChange(fd: FormData): { customerName: string | null; custom
   return { customerName, customerEmail };
 }
 
-// The fields the key page saves. A name or email that was changed (not null) is written and marks the key as edited, so a
-// sync keeps it. Null leaves the stored value alone.
+// The fields the key page saves. A name or email that was changed (not null) is written and marked as edited on its own, so
+// a sync keeps that one and takes Lemon Squeezy's value for the other. Null leaves the stored value alone.
 export function updateKeyFields(
   tenantId: string,
   id: number,
@@ -28,7 +28,8 @@ export function updateKeyFields(
   return q(
     `update license_keys set disabled = $3, activation_limit = $4,
        customer_name = coalesce($5::text, customer_name), customer_email = coalesce($6::text, customer_email),
-       customer_edited = customer_edited or $5::text is not null or $6::text is not null,
+       customer_name_edited = customer_name_edited or $5::text is not null,
+       customer_email_edited = customer_email_edited or $6::text is not null,
        updated_at = now()
      where tenant_id = $1 and id = $2`,
     [tenantId, id, f.disabled, f.activationLimit, f.customerName, f.customerEmail],

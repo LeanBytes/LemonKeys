@@ -345,7 +345,10 @@ const keyForm = (shown, entered) => {
   return fd;
 };
 const storedBuyer = (ls) =>
-  q("select customer_name, customer_email, customer_edited from license_keys where tenant_id = $1 and ls_id = $2", [tenant, ls]);
+  q(
+    "select customer_name, customer_email, customer_name_edited, customer_email_edited from license_keys where tenant_id = $1 and ls_id = $2",
+    [tenant, ls],
+  );
 
 test("a buyer's name and email edited on the key page survive Sync now and a webhook", async () => {
   const E = `live-${randomUUID()}`;
@@ -365,7 +368,9 @@ test("a buyer's name and email edited on the key page survive Sync now and a web
   // Lemon Squeezy now has other values: neither Sync now nor the webhook may bring them back.
   Object.assign(stores[E].key.attributes, { user_name: "Jane Other", user_email: "other@example.com" });
   await importFromLemonSqueezy(tenant, E, "http://localhost:3000"); // Sync now
-  const kept = [{ customer_name: "Jane Buyer", customer_email: "jane.buyer@example.org", customer_edited: true }];
+  const kept = [
+    { customer_name: "Jane Buyer", customer_email: "jane.buyer@example.org", customer_name_edited: true, customer_email_edited: true },
+  ];
   assert.deepEqual(await edited(), kept);
   await syncLemonSqueezyKey(tenant, 15, false); // the stored live API key is E's: the last import above
   assert.deepEqual(await edited(), kept);
@@ -382,20 +387,43 @@ test("a buyer's name and email edited on the key page survive Sync now and a web
   assert.deepEqual((await searchKeys(tenant, "Jane Buyer", "", 0, 50)).map((r) => r.ls_id), [15]);
 });
 
+test("editing only a buyer's email keeps it through a sync, and the name still follows Lemon Squeezy", async () => {
+  const K = `live-${randomUUID()}`;
+  stores[K] = store(false, 20);
+  await importFromLemonSqueezy(tenant, K, "http://localhost:3000");
+  const [{ id, customer_name, customer_email }] = await q(
+    "select id, customer_name, customer_email from license_keys where tenant_id = $1 and ls_id = 20",
+    [tenant],
+  );
+  const shown = { name: customer_name, email: customer_email };
+  await updateKeyFields(tenant, id, {
+    disabled: false,
+    activationLimit: 3,
+    ...buyerChange(keyForm(shown, { name: customer_name, email: "jane.new@example.org" })),
+  });
+  // Lemon Squeezy changes the name and its own email: the edited email stays, the name takes Lemon Squeezy's value.
+  Object.assign(stores[K].key.attributes, { user_name: "Jane Other", user_email: "other@example.com" });
+  await importFromLemonSqueezy(tenant, K, "http://localhost:3000"); // Sync now
+  await syncLemonSqueezyKey(tenant, 20, false); // the webhook
+  assert.deepEqual(await storedBuyer(20), [
+    { customer_name: "Jane Other", customer_email: "jane.new@example.org", customer_name_edited: false, customer_email_edited: true },
+  ]);
+});
+
 test("a key nobody edited takes Lemon Squeezy's values on sync, and saving unchanged values is not an edit", async () => {
   const F = `live-${randomUUID()}`;
   stores[F] = store(false, 16);
   await importFromLemonSqueezy(tenant, F, "http://localhost:3000");
   stores[F].key.attributes.user_email = "moved@example.com";
   await syncLemonSqueezyKey(tenant, 16, false);
-  const row = () => q("select customer_email, customer_edited from license_keys where tenant_id = $1 and ls_id = 16", [tenant]);
-  assert.deepEqual(await row(), [{ customer_email: "moved@example.com", customer_edited: false }]);
+  const row = () => q("select customer_email, customer_email_edited from license_keys where tenant_id = $1 and ls_id = 16", [tenant]);
+  assert.deepEqual(await row(), [{ customer_email: "moved@example.com", customer_email_edited: false }]);
 
   // Saving the page with the values it already shows is not an edit.
   const [{ id }] = await q("select id from license_keys where tenant_id = $1 and ls_id = 16", [tenant]);
   const shown = { name: "", email: "moved@example.com" };
   await updateKeyFields(tenant, id, { disabled: false, activationLimit: 3, ...buyerChange(keyForm(shown, shown)) });
-  assert.deepEqual(await row(), [{ customer_email: "moved@example.com", customer_edited: false }]);
+  assert.deepEqual(await row(), [{ customer_email: "moved@example.com", customer_email_edited: false }]);
 });
 
 test("a save of the key page that leaves the buyer's details alone keeps a sync that came after the page was opened", async () => {
@@ -412,7 +440,9 @@ test("a save of the key page that leaves the buyer's details alone keeps a sync 
   // The seller saves only the activation limit, from the old page.
   const shown = { name: customer_name, email: customer_email };
   await updateKeyFields(tenant, id, { disabled: false, activationLimit: 3, ...buyerChange(keyForm(shown, shown)) });
-  assert.deepEqual(await storedBuyer(17), [{ customer_name, customer_email: "changed@example.com", customer_edited: false }]);
+  assert.deepEqual(await storedBuyer(17), [
+    { customer_name, customer_email: "changed@example.com", customer_name_edited: false, customer_email_edited: false },
+  ]);
 });
 
 test("saving the key page checks only the buyer's details the seller changed", async () => {
@@ -424,12 +454,16 @@ test("saving the key page checks only the buyer's details the seller changed", a
   const longName = "Jane ".repeat(41).trim(); // 204 characters
   assert.ok(longName.length > 200);
   await q("update license_keys set customer_name = $3, customer_email = '' where tenant_id = $1 and id = $2", [tenant, id, longName]);
-  const stored = () => q("select customer_name, customer_email, customer_edited, disabled from license_keys where id = $1", [id]);
+  const stored = () =>
+    q("select customer_name, customer_email, customer_name_edited, customer_email_edited, disabled from license_keys where id = $1", [id]);
   const shown = { name: longName, email: "" };
 
   // Disabling the key with the values unchanged saves, and leaves them alone.
   await updateKeyFields(tenant, id, { disabled: true, activationLimit: null, ...buyerChange(keyForm(shown, shown)) });
-  assert.deepEqual(await stored(), [{ customer_name: longName, customer_email: "", customer_edited: false, disabled: true }]);
+  const untouched = [
+    { customer_name: longName, customer_email: "", customer_name_edited: false, customer_email_edited: false, disabled: true },
+  ];
+  assert.deepEqual(await stored(), untouched);
 
   // A new email must be a valid one; a new name must fit in 200 characters. Nothing is saved when either fails.
   const bad = [
@@ -440,7 +474,7 @@ test("saving the key page checks only the buyer's details the seller changed", a
   for (const [entered, message] of bad) {
     assert.throws(() => buyerChange(keyForm(shown, entered)), { message });
   }
-  assert.deepEqual(await stored(), [{ customer_name: longName, customer_email: "", customer_edited: false, disabled: true }]);
+  assert.deepEqual(await stored(), untouched);
 });
 
 test("a changed buyer's email must be one address, and adding a space to the shown address is not an edit", async () => {
@@ -465,10 +499,11 @@ test("a changed buyer's email must be one address, and adding a space to the sho
     activationLimit: 3,
     ...buyerChange(keyForm(shown, { name: customer_name, email: `${customer_email} ` })),
   });
-  assert.deepEqual(await storedBuyer(19), [{ customer_name, customer_email, customer_edited: false }]);
+  const notEdited = { customer_name_edited: false, customer_email_edited: false };
+  assert.deepEqual(await storedBuyer(19), [{ customer_name, customer_email, ...notEdited }]);
 
   // A webhook that changes the address after the page was opened is not undone by that save.
   stores[I].key.attributes.user_email = "after-page@example.com";
   await syncLemonSqueezyKey(tenant, 19, false);
-  assert.deepEqual(await storedBuyer(19), [{ customer_name, customer_email: "after-page@example.com", customer_edited: false }]);
+  assert.deepEqual(await storedBuyer(19), [{ customer_name, customer_email: "after-page@example.com", ...notEdited }]);
 });
