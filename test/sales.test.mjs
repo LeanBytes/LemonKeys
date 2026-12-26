@@ -171,8 +171,15 @@ test("Paddle: a key missing a permission, or a client-side token, is refused wit
   routes.set(`GET ${LIVE}/transactions?per_page=1&include=customer`, 403);
   routes.set(`GET ${LIVE}/notification-settings`, { data: [] });
   routes.set(`POST ${LIVE}/notification-settings`, { data: { id: "ntfset_live", endpoint_secret_key: "pdl_ntfset_x" } });
-  await assert.rejects(connect(tenant, "paddle", "pdl_live_apikey_2", "", APP), /Give it Notification settings write, and Transactions and Customers read\./);
+  await assert.rejects(connect(tenant, "paddle", "pdl_live_apikey_2", "", APP), /^Error: Paddle refused the API key: give it Transactions and Customers read\.$/);
   assert.ok(!calls.includes(`POST ${LIVE}/notification-settings`)); // no webhook left behind for a key that can't sell
+  // Transactions and Customers read, but "Notifications" write instead of "Notification settings" write.
+  routes.set(`GET ${LIVE}/transactions?per_page=1&include=customer`, { data: [] });
+  routes.set(`GET ${LIVE}/notification-settings`, 403);
+  await assert.rejects(
+    connect(tenant, "paddle", "pdl_live_apikey_2", "", APP),
+    /^Error: Paddle refused the API key: give it Notification settings write \(not Notifications\)\.$/,
+  );
   await assert.rejects(connect(tenant, "paddle", "live_7d279f61a3499fed520f7cd8c08", "", APP), /client-side token/);
   assert.equal((await connectionsOf(tenant)).length, before);
 });

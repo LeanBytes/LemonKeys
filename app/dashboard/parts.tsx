@@ -45,7 +45,7 @@ const KEYS: Record<Provider, { url: string; needs: string; example: string }> = 
   },
   paddle: {
     url: "https://vendors.paddle.com/authentication-v2",
-    needs: "Permissions: Notification settings write; Transactions, Customers, Products read.",
+    needs: "Permissions: Notification settings write (not Notifications); Transactions, Customers, Products read.",
     example: "pdl_live_apikey_…",
   },
   polar: {
