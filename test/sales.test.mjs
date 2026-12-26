@@ -74,6 +74,7 @@ test("connecting replaces our old webhook with a new one and tells sandbox keys 
   routes.set(`GET ${PADDLE}/notification-settings`, { data: [{ id: "ntfset_old", destination: hook("paddle") }, { id: "ntfset_other", destination: "https://x.test" }] });
   routes.set(`DELETE ${PADDLE}/notification-settings/ntfset_old`, 204);
   routes.set(`POST ${PADDLE}/notification-settings`, { data: { id: "ntfset_new", endpoint_secret_key: `pdl_ntfset_${randomUUID()}` } });
+  routes.set(`GET ${PADDLE}/transactions?per_page=1&include=customer`, { data: [] });
   assert.equal(await connect(tenant, "paddle", "pdl_sdbx_apikey_1", "", APP), true);
   assert.ok(calls.includes(`DELETE ${PADDLE}/notification-settings/ntfset_old`));
   assert.ok(!calls.includes(`DELETE ${PADDLE}/notification-settings/ntfset_other`)); // someone else's webhook stays
@@ -161,6 +162,19 @@ test("Paddle: a canceled subscription expires its key", async () => {
   assert.deepEqual(await key(), [[null, "inactive"]]);
   await send("subscription.canceled", "sub_p");
   assert.deepEqual(await key(), [[null, "expired"]]);
+});
+
+test("Paddle: a key missing a permission, or a client-side token, is refused with what to fix", async () => {
+  const LIVE = "https://api.paddle.com";
+  const before = (await connectionsOf(tenant)).length;
+  // Webhooks allowed, but no Customers read: Paddle refuses the transaction with its customer.
+  routes.set(`GET ${LIVE}/transactions?per_page=1&include=customer`, 403);
+  routes.set(`GET ${LIVE}/notification-settings`, { data: [] });
+  routes.set(`POST ${LIVE}/notification-settings`, { data: { id: "ntfset_live", endpoint_secret_key: "pdl_ntfset_x" } });
+  await assert.rejects(connect(tenant, "paddle", "pdl_live_apikey_2", "", APP), /Give it Notification settings write, and Transactions and Customers read\./);
+  assert.ok(!calls.includes(`POST ${LIVE}/notification-settings`)); // no webhook left behind for a key that can't sell
+  await assert.rejects(connect(tenant, "paddle", "live_7d279f61a3499fed520f7cd8c08", "", APP), /client-side token/);
+  assert.equal((await connectionsOf(tenant)).length, before);
 });
 
 test("Polar: a live and a sandbox account share the URL; the verifying secret sets test mode", async () => {
