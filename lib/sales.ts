@@ -207,21 +207,33 @@ async function paddleOrder(c: Conn, id: string): Promise<Order | null> {
 
 const paddle: Adapter = {
   async connect(key, url) {
-    // Keys since May 2025 name their environment; older ones get 403 from the other one's API root.
-    const test = key.startsWith("pdl_sdbx_") || (!key.startsWith("pdl_live_") && (await paddleApi.detect(key, "/", [401, 403])));
-    const c = { key, test };
-    for (const s of (await paddleApi.call(c, "/notification-settings")).data) {
-      if (s.destination === url) await paddleApi.call(c, `/notification-settings/${s.id}`, "DELETE");
+    // Paddle.js tokens are made on the same dashboard page as API keys.
+    if (/^(live|test)_/.test(key)) throw new Error("That's a client-side token. Paste a Paddle API key (pdl_…).");
+    try {
+      // Keys since May 2025 name their environment; older ones get 403 from the other one's API root.
+      const test = key.startsWith("pdl_sdbx_") || (!key.startsWith("pdl_live_") && (await paddleApi.detect(key, "/", [401, 403])));
+      const c = { key, test };
+      // A sale reads the transaction and its customer: a key that can't fails here, not at the first purchase.
+      await paddleApi.call(c, "/transactions?per_page=1&include=customer");
+      for (const s of (await paddleApi.call(c, "/notification-settings")).data) {
+        if (s.destination === url) await paddleApi.call(c, `/notification-settings/${s.id}`, "DELETE");
+      }
+      const { data } = await paddleApi.call(c, "/notification-settings", "POST", {
+        description: "LemonKeys",
+        destination: url,
+        type: "url",
+        subscribed_events: PADDLE_EVENTS,
+        api_version: 1,
+        include_sensitive_fields: false,
+      });
+      return { test, webhookId: data.id, secret: data.endpoint_secret_key };
+    } catch (e) {
+      // Paddle's 403 doesn't say which permission is missing.
+      if ((e as ApiError).status === 403) {
+        throw new Error("Paddle refused the API key. Give it Notification settings write, and Transactions and Customers read.");
+      }
+      throw e;
     }
-    const { data } = await paddleApi.call(c, "/notification-settings", "POST", {
-      description: "LemonKeys",
-      destination: url,
-      type: "url",
-      subscribed_events: PADDLE_EVENTS,
-      api_version: 1,
-      include_sensitive_fields: false,
-    });
-    return { test, webhookId: data.id, secret: data.endpoint_secret_key };
   },
   disconnect: (c, id) => paddleApi.call(c, `/notification-settings/${id}`, "DELETE"),
   // Paddle-Signature: ts=…;h1=… with a hex HMAC-SHA256 of "ts:body"; several h1 while a secret rotates.
