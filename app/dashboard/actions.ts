@@ -14,8 +14,8 @@ import {
   type IssuedKey,
   type Product,
 } from "@/lib/issuing";
-import { buyerChange, updateKeyFields } from "@/lib/keys";
-import { importFromLemonSqueezy, refreshInstances } from "@/lib/lemonsqueezy";
+import { buyerChange, labelsChange, updateKeyFields } from "@/lib/keys";
+import { importFromLemonSqueezy, listStores, refreshInstances } from "@/lib/lemonsqueezy";
 import { compareWithLemonSqueezy } from "@/lib/license-api";
 import { connect, connectionsOf, disconnect, isProvider, PROVIDERS } from "@/lib/sales";
 import { decrypt } from "@/lib/secrets";
@@ -113,8 +113,13 @@ export async function importLemonSqueezy(fd: FormData) {
       : [t.ls_api_key, t.ls_test_api_key].filter((k) => k !== null).map(decrypt);
     if (!apiKeys.length) throw new Error("Paste a Lemon Squeezy API key.");
     const keepSync = !pasted || fd.get("keep_sync") === "on";
+    // The store picker, shown when the keys see more than one store: the shown stores that aren't ticked stay out.
+    const shown = fd.getAll("shown").map(String);
+    const ticked = new Set(fd.getAll("store").map(String));
+    if (shown.length && !shown.some((id) => ticked.has(id))) throw new Error("Pick at least one store.");
+    const skip = shown.length ? Object.fromEntries(shown.map((id) => [id, !ticked.has(id)])) : undefined;
     const rs: Awaited<ReturnType<typeof importFromLemonSqueezy>>[] = [];
-    for (const apiKey of apiKeys) rs.push(await importFromLemonSqueezy(t.id, apiKey, appUrl(), keepSync));
+    for (const apiKey of apiKeys) rs.push(await importFromLemonSqueezy(t.id, apiKey, appUrl(), keepSync, skip));
     const sum = (f: "keys" | "instances") => rs.reduce((n, r) => n + r[f], 0).toLocaleString("en");
     const sync = !keepSync
       ? " The Lemon Squeezy key was not stored."
@@ -132,6 +137,19 @@ export async function importLemonSqueezy(fd: FormData) {
         : " Lemon Squeezy didn't send all order data: import the keys again with the API key.";
     return `Imported ${sum("keys")} keys${inTest} and ${sum("instances")} activations.${sync}${orders}`;
   });
+}
+
+// The stores the pasted API keys see, for the import form's store picker, ticked unless the seller left them out before.
+// A key that fails adds none: the import then says why.
+export async function lemonSqueezyStores(apiKeys: string[]) {
+  const t = await requireTenant();
+  const stores = new Map<string, { id: string; name: string; skip: boolean }>();
+  for (const k of (Array.isArray(apiKeys) ? apiKeys : []).slice(0, 2)) {
+    for (const s of await listStores(String(k).trim().slice(0, 5000)).catch(() => [])) {
+      stores.set(s.id, { ...s, skip: t.ls_stores[s.id]?.skip === true });
+    }
+  }
+  return [...stores.values()];
 }
 
 export async function disconnectLemonSqueezy() {
@@ -152,7 +170,7 @@ export async function deleteAllData(fd: FormData) {
     await q(
       `with k as (delete from license_keys where tenant_id = $1), p as (delete from products where tenant_id = $1)
        update tenants set store_name = null, support_email = null, email_subject = null, email_body = null, ls_api_key = null,
-         ls_test_api_key = null, ls_synced_at = null, api_seen_at = null, key_checked_at = null
+         ls_test_api_key = null, ls_synced_at = null, ls_stores = '{}', api_seen_at = null, key_checked_at = null
        where id = $1`,
       [t.id],
     );
@@ -242,6 +260,7 @@ export async function updateKey(fd: FormData) {
       disabled: fd.get("disabled") === "on",
       activationLimit: intOrNull(str(fd, "activation_limit")),
       ...buyerChange(fd),
+      labels: labelsChange(fd),
     });
   });
 }

@@ -1,7 +1,7 @@
 // Pieces shared by the dashboard's onboarding, overview, settings and keys pages.
 import Link from "next/link";
 import { Submit } from "@/components/submit";
-import { day, Ext } from "@/components/ui";
+import { day, Ext, secret } from "@/components/ui";
 import type { Tenant } from "@/lib/auth";
 import { capOf, fittingPlan, isPlan, keysLabel, type Plan, PLANS, trialEnds, VALID_KEY } from "@/lib/billing";
 import { q } from "@/lib/db";
@@ -22,19 +22,9 @@ import {
   startCheckout,
 } from "./actions";
 import { CheckKey } from "./check-key";
+import { LsImportForm } from "./ls-import-form";
 
 export const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
-
-// API keys go into plain text fields: browsers fill a saved login into every password field.
-export const secret = {
-  type: "text",
-  required: true,
-  autoComplete: "off",
-  spellCheck: false,
-  "data-1p-ignore": true,
-  "data-lpignore": "true",
-  className: "input font-mono",
-} as const;
 
 // Where each provider makes API keys, and what ours needs. Stripe's link fills in the name and both permissions.
 const KEYS: Record<Provider, { url: string; needs: string; example: string }> = {
@@ -84,44 +74,19 @@ export async function counts(tenantId: string) {
   return c;
 }
 
+// With the Lemon Squeezy store's name: two stores can sell products of the same name.
 export const products = (tenantId: string) =>
-  q<Product>("select * from products where tenant_id = $1 order by product_name, variant_name", [tenantId]);
+  q<Product>(
+    `select p.*, t.ls_stores -> p.store_id::text ->> 'name' as store_name from products p join tenants t on t.id = p.tenant_id
+     where p.tenant_id = $1 order by p.product_name, p.variant_name, p.store_id`,
+    [tenantId],
+  );
 
 const n = (v: number) => v.toLocaleString("en");
 
 export function lsSummary(t: Tenant, c: Counts) {
   const keys = c.imported_test ? `${n(c.imported - c.imported_test)} live and ${n(c.imported_test)} test keys` : `${n(c.imported)} keys`;
   return `${keys} imported, ${t.ls_api_key || t.ls_test_api_key ? "syncing" : `last on ${day(t.ls_synced_at)}`}.`;
-}
-
-// A Lemon Squeezy API key sees one mode only: one field per mode, each optional. The key's own mode decides where it's
-// stored, so a key pasted into the wrong field still lands right.
-export function LsImportForm({ test = true, live = true }: { test?: boolean; live?: boolean }) {
-  const field = (mode: "test" | "live", label: string) => (
-    <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <label className="label" htmlFor={`ls-${mode}`}>
-          {label}
-        </label>
-        {(mode === "test" || !test) && <Ext href="https://app.lemonsqueezy.com/settings/api">Create API keys in Lemon Squeezy</Ext>}
-      </div>
-      <input id={`ls-${mode}`} name={`api_key_${mode}`} {...secret} required={false} placeholder={`${mode === "test" ? "Test" : "Live"}-mode API key`} />
-    </div>
-  );
-  return (
-    <form action={importLemonSqueezy} className="space-y-4">
-      {test && field("test", "Keys in test mode?")}
-      {live && field("live", "Keys in live mode?")}
-      <label className="flex items-start gap-2 text-sm text-zinc-700">
-        <input type="checkbox" name="keep_sync" defaultChecked className="mt-1" />
-        <span>
-          Keep syncing new keys until Lemon Squeezy shuts down. Only the last login you import from keeps syncing, one for live and
-          one for test mode. API keys are stored encrypted and deleted after April 30, 2027.
-        </span>
-      </label>
-      <Submit busy="Importing…">Import keys</Submit>
-    </form>
-  );
 }
 
 export function LsSettings({ t, c }: { t: Tenant; c: Counts }) {
@@ -355,7 +320,7 @@ export async function ProductList({ products, conns }: { products: Product[]; co
             <span className="text-sm font-medium">
               {name}
               <span className="block text-xs font-normal text-zinc-500">
-                product_id {p.product_id}
+                {p.store_name && `${p.store_name} · `}product_id {p.product_id}
                 {p.variant_id !== p.product_id && ` · variant_id ${p.variant_id}`}
               </span>
             </span>
@@ -443,6 +408,7 @@ export function IssueKey({ products }: { products: Product[] }) {
         {products.map((p) => (
           <option key={p.id} value={p.id}>
             {p.product_name} · {p.variant_name}
+            {p.store_name && ` (${p.store_name})`}
           </option>
         ))}
       </select>

@@ -60,6 +60,17 @@ export function Ext({ href, children }: { href: string; children: React.ReactNod
   );
 }
 
+// API keys go into plain text fields: browsers fill a saved login into every password field.
+export const secret = {
+  type: "text",
+  required: true,
+  autoComplete: "off",
+  spellCheck: false,
+  "data-1p-ignore": true,
+  "data-lpignore": "true",
+  className: "input font-mono",
+} as const;
+
 export const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 export const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "–");
 

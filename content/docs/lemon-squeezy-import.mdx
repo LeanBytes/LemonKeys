@@ -13,6 +13,13 @@ description: What the one-click Lemon Squeezy import copies, how webhooks keep b
 The import is idempotent: run **Sync now** under **Settings** any time to pick up changes. It never touches activations
 created in LemonKeys.
 
+## Several stores
+
+A Lemon Squeezy API key sees every store of its login, for example one per company. If it sees more than one, **Import keys**
+first lists them, all ticked: untick a store to leave its keys out. A store left out isn't synced either, and keys already
+imported from it stay as they are. Each imported key starts with its store's name as a label: filter by labels under **Keys**,
+and change a key's labels on its page.
+
 ## Keep syncing, or import once
 
 With **Keep syncing** on (the default), LemonKeys stores the API key encrypted (AES-256-GCM) and registers webhooks, so both
@@ -38,6 +45,7 @@ debug builds use keep working. They answer with `"test_mode": true`, as on Lemon
 | Customer name and email                | `meta.customer_name`, `meta.customer_email`                            |
 | Store, order, product and variant IDs  | Same IDs in `meta`, so `meta.product_id` checks keep passing           |
 | Product and variant names              | `meta.product_name`, `meta.variant_name`, and one product per variant  |
+| Store name                             | A label on each key, and next to each product under **Settings**       |
 
 LemonKeys reads `/v1/license-keys` (with their order items), `/v1/license-key-instances` and `/v1/stores` through the
 [Lemon Squeezy API](https://docs.lemonsqueezy.com/api). Lemon Squeezy's own orders export has no license key columns, so the API
@@ -45,7 +53,7 @@ is the only way to get keys and activations out.
 
 ## Webhooks
 
-The import registers a webhook in each store for `license_key_created` and `license_key_updated`, signed with your account's
+The import registers a webhook in each store it imports for `license_key_created` and `license_key_updated`, signed with your account's
 secret. New and changed keys then arrive within seconds.
 
 Webhooks are only registered when the instance has a public https `APP_URL`. After setting it, click **Sync now** under **Settings** to register
