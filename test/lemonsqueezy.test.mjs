@@ -15,7 +15,7 @@ const { importFromLemonSqueezy, refreshInstances, syncLemonSqueezyKey } = await 
 const { handleLicenseRequest } = await import("../lib/license-api.ts");
 const { pool, q } = await import("../lib/db.ts");
 const { decrypt } = await import("../lib/secrets.ts");
-const { buyerChange, searchKeys, updateKeyFields } = await import("../lib/keys.ts");
+const { buyerChange, labelsChange, searchKeys, updateKeyFields } = await import("../lib/keys.ts");
 
 // The stores of a login. Each key belongs to one of them, and its name comes from that store's own record.
 // The store's revenue and sales totals are in the answer too: none of them may be kept.
@@ -58,9 +58,12 @@ const TEST = `test-${randomUUID()}`;
 const stores = { [LIVE]: store(false, 1), [TEST]: store(true, 2) };
 globalThis.fetch = async (url, init) => {
   const s = stores[init.headers.Authorization.replace("Bearer ", "")];
+  const more = s.more ?? []; // more keys of the same login, e.g. in its second store
   const page = { page: { lastPage: 1, total: 1 } };
   const forKey = new URL(url).searchParams.get("filter[license_key_id]");
-  const instances = s.instances.filter((i) => !forKey || String(i.attributes.license_key_id) === forKey);
+  const instances = [...s.instances, ...more.flatMap((x) => x.instances)].filter(
+    (i) => !forKey || String(i.attributes.license_key_id) === forKey,
+  );
   // keyLookups: how many more times the key itself answers before Lemon Squeezy fails with a 503.
   if (new URL(url).pathname === `/v1/license-keys/${s.key.id}` && s.keyLookups !== undefined && s.keyLookups-- <= 0)
     return new Response("unavailable", { status: 503 });
@@ -69,6 +72,16 @@ globalThis.fetch = async (url, init) => {
   // orderFails: the order answers with a 503, as Lemon Squeezy does when it is down.
   if (new URL(url).pathname === `/v1/orders/${s.order.id}` && s.orderFails) return new Response("unavailable", { status: 503 });
   const { pathname, searchParams } = new URL(url);
+  const other = more.find((x) => pathname === `/v1/license-keys/${x.key.id}` || pathname === `/v1/orders/${x.order.id}`);
+  if (other) {
+    return Response.json(pathname.startsWith("/v1/orders/") ? { data: other.order } : { data: other.key, included: [other.item] });
+  }
+  // Webhooks: none registered yet; each new one is recorded by its store's ID.
+  if (pathname === "/v1/webhooks") {
+    if (init.method !== "POST") return Response.json({ data: [], meta: page });
+    (s.hooked ??= []).push(JSON.parse(init.body).data.relationships.store.data.id);
+    return Response.json({ data: {} });
+  }
   // itemFails: the key's order item can't be read, neither with the key nor on its own.
   if (pathname === `/v1/license-keys/${s.key.id}/order-item` && s.itemFails) return new Response("unavailable", { status: 503 });
   // itemNull: the order item answers 200 with no data, as JSON:API allows for an empty related resource.
@@ -83,12 +96,12 @@ globalThis.fetch = async (url, init) => {
   }
   const body = {
     "/v1/users/me": { data: {}, meta: { test_mode: s.testMode } },
-    "/v1/license-keys": { data: [s.key], included: [s.item], meta: page },
+    "/v1/license-keys": { data: [s.key, ...more.map((x) => x.key)], included: [s.item, ...more.map((x) => x.item)], meta: page },
     [`/v1/license-keys/${s.key.id}`]: { data: s.key, included: s.itemFails || s.itemNull ? undefined : [s.item] },
     "/v1/license-key-instances": { data: instances, meta: page },
     // ordersOmitted / storesOmitted: the list answers 200 but leaves out this login's order and store.
     "/v1/orders": {
-      data: s.ordersOmitted ? [] : [s.order],
+      data: s.ordersOmitted ? [] : [s.order, ...more.map((x) => x.order)],
       meta: { page: { lastPage: s.ordersPage2Fails ? 2 : 1, total: 1 } },
     },
     [`/v1/orders/${s.order.id}`]: { data: s.order },
@@ -506,4 +519,101 @@ test("a changed buyer's email must be one address, and adding a space to the sho
   stores[I].key.attributes.user_email = "after-page@example.com";
   await syncLemonSqueezyKey(tenant, 19, false);
   assert.deepEqual(await storedBuyer(19), [{ customer_name, customer_email: "after-page@example.com", ...notEdited }]);
+});
+
+// One login with two stores, e.g. an old company's and a new one's, both selling "App". Keys a and b, in stores 1000 + a
+// and 1000 + b.
+const twoStores = (a, b) => {
+  const storeList = [
+    { id: String(1000 + a), type: "stores", attributes: { name: "Old Company OÜ" } },
+    { id: String(1000 + b), type: "stores", attributes: { name: "LeanBytes" } },
+  ];
+  const login = store(false, a, { storeId: 1000 + a, storeList });
+  login.more = [store(false, b, { storeId: 1000 + b, storeList })];
+  return login;
+};
+const labelsOf = (...ids) =>
+  q("select ls_id, labels from license_keys where tenant_id = $1 and ls_id = any($2) order by 1", [tenant, ids]);
+
+test("a login with two stores imports the ticked one only, and Sync now and webhooks leave the other out", async () => {
+  const S = `live-${randomUUID()}`;
+  stores[S] = twoStores(50, 51);
+  const r = await importFromLemonSqueezy(tenant, S, "https://lemonkeys.test", true, { 1050: false, 1051: true });
+  assert.deepEqual(await labelsOf(50, 51), [{ ls_id: 50, labels: ["Old Company OÜ"] }]);
+  assert.deepEqual([r.keys, r.instances], [1, 1]);
+  assert.deepEqual(stores[S].hooked, ["1050"]); // a webhook for the ticked store only
+  await importFromLemonSqueezy(tenant, S, "http://localhost:3000"); // Sync now: the choice stands
+  await syncLemonSqueezyKey(tenant, 51, false); // a webhook the left-out store still had from before
+  assert.deepEqual(await labelsOf(50, 51), [{ ls_id: 50, labels: ["Old Company OÜ"] }]);
+});
+
+test("a store left out after its import keeps its keys and activations, and the other store keeps syncing", async () => {
+  const S = `live-${randomUUID()}`;
+  stores[S] = twoStores(52, 53);
+  const [A, B] = [stores[S], stores[S].more[0]];
+  const b1 = B.instances[0].attributes.identifier;
+  await importFromLemonSqueezy(tenant, S, "http://localhost:3000"); // both stores
+  await importFromLemonSqueezy(tenant, S, "http://localhost:3000", true, { 1052: false, 1053: true });
+  // On Lemon Squeezy, A's activation a1 is replaced by a2, and B's b1 is deactivated. Then two syncs.
+  const a2 = randomUUID();
+  A.instances = [
+    {
+      id: "52b",
+      type: "license-key-instances",
+      attributes: { identifier: a2, license_key_id: 52, name: "Mac", created_at: "2026-01-03T00:00:00Z" },
+    },
+  ];
+  B.instances = [];
+  await importFromLemonSqueezy(tenant, S, "http://localhost:3000");
+  await importFromLemonSqueezy(tenant, S, "http://localhost:3000");
+  assert.deepEqual(
+    await q(
+      `select k.ls_id, i.id from instances i join license_keys k on k.id = i.license_key_id
+       where k.tenant_id = $1 and k.ls_id in (52, 53) order by 1`,
+      [tenant],
+    ),
+    [{ ls_id: 52, id: a2 }, { ls_id: 53, id: b1 }],
+  );
+  const res = await handleLicenseRequest("validate", { license_key: B.key.attributes.key, instance_id: b1 }, false);
+  assert.equal(res.body.valid, true);
+  assert.equal(res.body.meta.store_id, 1053); // the License API keeps the original store ID
+});
+
+test("a key starts with its store's name as a label, and labels the seller edits stay through syncs", async () => {
+  const S = `live-${randomUUID()}`;
+  stores[S] = twoStores(54, 55);
+  await importFromLemonSqueezy(tenant, S, "http://localhost:3000");
+  assert.deepEqual(await labelsOf(54, 55), [{ ls_id: 54, labels: ["Old Company OÜ"] }, { ls_id: 55, labels: ["LeanBytes"] }]);
+  const id = async (lsId) => (await q("select id from license_keys where tenant_id = $1 and ls_id = $2", [tenant, lsId]))[0].id;
+  const save = async (lsId, labels, original) => {
+    const fd = new FormData();
+    fd.set("labels", labels);
+    fd.set("original_labels", original);
+    const fields = { disabled: false, activationLimit: 3, customerName: null, customerEmail: null, labels: labelsChange(fd) };
+    await updateKeyFields(tenant, await id(lsId), fields);
+  };
+  await save(54, " ", "Old Company OÜ"); // removed
+  await save(55, "LeanBytes, VIP, VIP,", "LeanBytes"); // one added, each once
+  await importFromLemonSqueezy(tenant, S, "http://localhost:3000");
+  await syncLemonSqueezyKey(tenant, 55, false);
+  assert.deepEqual(await labelsOf(54, 55), [{ ls_id: 54, labels: [] }, { ls_id: 55, labels: ["LeanBytes", "VIP"] }]);
+  assert.deepEqual((await searchKeys(tenant, "", "", 0, 50, "VIP")).map((k) => k.ls_id), [55]);
+  const long = new FormData();
+  long.set("labels", "x".repeat(101));
+  assert.throws(() => labelsChange(long), /up to 100 characters/);
+});
+
+test("a key imported before labels existed gets its store's label at the next sync, unless the seller saved labels", async () => {
+  const S = `live-${randomUUID()}`;
+  stores[S] = twoStores(56, 57);
+  await importFromLemonSqueezy(tenant, S, "http://localhost:3000");
+  await q("update license_keys set labels = null where tenant_id = $1 and ls_id in (56, 57)", [tenant]);
+  // Saving the key page with the (empty) labels field as shown doesn't count as an edit.
+  const fd = new FormData();
+  fd.set("labels", "");
+  fd.set("original_labels", "");
+  assert.equal(labelsChange(fd), null);
+  await syncLemonSqueezyKey(tenant, 56, false); // a webhook
+  await importFromLemonSqueezy(tenant, S, "http://localhost:3000"); // Sync now
+  assert.deepEqual(await labelsOf(56, 57), [{ ls_id: 56, labels: ["Old Company OÜ"] }, { ls_id: 57, labels: ["LeanBytes"] }]);
 });
