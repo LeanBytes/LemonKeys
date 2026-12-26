@@ -16,6 +16,7 @@ export type Product = {
   activation_limit: number | null;
   expires_after_days: number | null;
   sale_ref: string | null; // the product's or price's ID at the payment provider
+  store_name?: string | null; // the Lemon Squeezy store's name, where a list joins it in
 };
 
 export type IssuedKey = {

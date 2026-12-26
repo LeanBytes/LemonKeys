@@ -117,6 +117,7 @@ export type Tenant = {
   ls_test_api_key: string | null;
   ls_webhook_secret: string;
   ls_synced_at: Date | null;
+  ls_stores: Record<string, { name?: string; skip?: boolean }>; // see Stores in lib/lemonsqueezy.ts
   email_subject: string | null;
   email_body: string | null;
   api_seen_at: Date | null;

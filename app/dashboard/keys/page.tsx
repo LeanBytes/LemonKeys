@@ -46,10 +46,16 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
     )
   ).map((p) => p.product_name);
   const product = products.includes(one(sp.product)) ? one(sp.product) : ""; // the dropdown can only show a listed one
-  const rows = await searchKeys(t.id, search, product, (page - 1) * PAGE, PAGE + 1);
+  const labels = (
+    await q<{ label: string }>("select distinct unnest(labels) as label from license_keys where tenant_id = $1 order by 1", [
+      t.id,
+    ])
+  ).map((l) => l.label);
+  const label = labels.includes(one(sp.label)) ? one(sp.label) : "";
+  const rows = await searchKeys(t.id, search, product, (page - 1) * PAGE, PAGE + 1, label);
   const more = rows.length > PAGE;
   const catalog = await productsOf(t.id);
-  const link = (p: number) => `/dashboard/keys?${new URLSearchParams({ q: search, product, page: String(p) })}`;
+  const link = (p: number) => `/dashboard/keys?${new URLSearchParams({ q: search, product, label, page: String(p) })}`;
 
   return (
     <div className="space-y-6">
@@ -91,6 +97,22 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
             {products.map((p) => (
               <option key={p} value={p}>
                 {p}
+              </option>
+            ))}
+          </FilterSelect>
+        )}
+        {labels.length > 1 && (
+          <FilterSelect
+            name="label"
+            value={label}
+            aria-label="Label"
+            autoComplete="off"
+            className="h-12 rounded-xl border border-zinc-200 bg-white px-4 text-sm focus:border-zinc-900 focus:outline-none sm:w-56"
+          >
+            <option value="">All labels</option>
+            {labels.map((l) => (
+              <option key={l} value={l}>
+                {l}
               </option>
             ))}
           </FilterSelect>
@@ -150,6 +172,7 @@ export default async function Keys({ searchParams }: PageProps<"/dashboard/keys"
                   <td className="px-4 py-3">
                     {k.product_name}
                     {k.variant_name && k.variant_name !== "Default" && <span className="text-zinc-500"> · {k.variant_name}</span>}
+                    {k.labels?.length > 0 && <p className="text-xs text-zinc-500">{k.labels.join(", ")}</p>}
                   </td>
                   <td className="px-4 py-3 tabular-nums">
                     {k.usage} / {k.activation_limit ?? "∞"}

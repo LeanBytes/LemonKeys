@@ -56,6 +56,7 @@ export default async function KeyPage({ params, searchParams }: PageProps<"/dash
         {/* What the page showed: the save changes a buyer's name or email only when the seller changed it here. */}
         <input type="hidden" name="original_customer_name" value={k.customer_name} />
         <input type="hidden" name="original_customer_email" value={k.customer_email} />
+        <input type="hidden" name="original_labels" value={(k.labels ?? []).join(", ")} />
         <label className="text-xs text-zinc-500">
           Customer name
           <input name="customer_name" defaultValue={k.customer_name} className="input w-56" />
@@ -63,6 +64,10 @@ export default async function KeyPage({ params, searchParams }: PageProps<"/dash
         <label className="text-xs text-zinc-500">
           Customer email
           <input name="customer_email" inputMode="email" defaultValue={k.customer_email} className="input w-64" />
+        </label>
+        <label className="text-xs text-zinc-500">
+          Labels, comma-separated
+          <input name="labels" defaultValue={(k.labels ?? []).join(", ")} className="input w-64" />
         </label>
         <label className="text-xs text-zinc-500">
           Activation limit (blank = unlimited)
@@ -74,7 +79,8 @@ export default async function KeyPage({ params, searchParams }: PageProps<"/dash
         <Submit className="btn-light">Save</Submit>
         {k.ls_id && (
           <p className="muted w-full">
-            While Lemon Squeezy is connected, a sync overwrites the activation limit and Disabled. A name or email you edit here stays.
+            While Lemon Squeezy is connected, a sync overwrites the activation limit and Disabled. A name, email or labels you
+            edit here stay.
           </p>
         )}
       </form>

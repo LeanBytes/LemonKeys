@@ -11,11 +11,11 @@ import { connectionsOf } from "@/lib/sales";
 import { START_COOKIE } from "@/lib/site";
 import { chooseStart } from "./actions";
 import { CheckKey } from "./check-key";
+import { LsImportForm } from "./ls-import-form";
 import {
   appUrl,
   counts,
   type Counts,
-  LsImportForm,
   lsSummary,
   Payments,
   PlanPicker,

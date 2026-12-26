@@ -18,27 +18,45 @@ export function buyerChange(fd: FormData): { customerName: string | null; custom
   return { customerName, customerEmail };
 }
 
+// The labels from the key page: comma-separated, trimmed, each once. Null when the field is as the page showed it, so a key
+// that hasn't got its store's label yet still gets it at the next sync.
+export function labelsChange(fd: FormData): string[] | null {
+  const field = (k: string) => String(fd.get(k) ?? "").trim();
+  if (field("labels") === field("original_labels")) return null;
+  const labels = [...new Set(field("labels").split(",").map((l) => l.trim()).filter(Boolean))];
+  if (labels.length > 20 || labels.some((l) => l.length > 100)) {
+    throw new Error("Use up to 20 labels of up to 100 characters each.");
+  }
+  return labels;
+}
+
 // The fields the key page saves. A name or email that was changed (not null) is written and marked as edited on its own, so
 // a sync keeps that one and takes Lemon Squeezy's value for the other. Null leaves the stored value alone.
 export function updateKeyFields(
   tenantId: string,
   id: number,
-  f: { disabled: boolean; activationLimit: number | null; customerName: string | null; customerEmail: string | null },
+  f: {
+    disabled: boolean;
+    activationLimit: number | null;
+    customerName: string | null;
+    customerEmail: string | null;
+    labels?: string[] | null;
+  },
 ) {
   return q(
     `update license_keys set disabled = $3, activation_limit = $4,
        customer_name = coalesce($5::text, customer_name), customer_email = coalesce($6::text, customer_email),
        customer_name_edited = customer_name_edited or $5::text is not null,
        customer_email_edited = customer_email_edited or $6::text is not null,
-       updated_at = now()
+       labels = coalesce($7::text[], labels), updated_at = now()
      where tenant_id = $1 and id = $2`,
-    [tenantId, id, f.disabled, f.activationLimit, f.customerName, f.customerEmail],
+    [tenantId, id, f.disabled, f.activationLimit, f.customerName, f.customerEmail, f.labels ?? null],
   );
 }
 
 // The keys search of the dashboard, within one seller's keys. An order number matches with or without the "#" the key page
-// shows it with, so "#1007" and "1007" find the same key.
-export function searchKeys(tenantId: string, search: string, product: string, offset: number, limit: number) {
+// shows it with, so "#1007" and "1007" find the same key. A label, if given, must be one of the key's.
+export function searchKeys(tenantId: string, search: string, product: string, offset: number, limit: number, label = "") {
   const like = search.replace(/[\\%_]/g, "\\$&");
   const orderNumber = search.replace(/^#/, "");
   return q(
@@ -46,8 +64,8 @@ export function searchKeys(tenantId: string, search: string, product: string, of
      from license_keys k
      where k.tenant_id = $1 and ($2 = '' or k.key ilike $2 || '%' or k.customer_email ilike '%' || $2 || '%'
        or k.customer_name ilike '%' || $2 || '%' or k.ls_record #>> '{order,attributes,order_number}' = $5)
-       and ($4 = '' or k.product_name = $4)
+       and ($4 = '' or k.product_name = $4) and ($7 = '' or $7 = any(k.labels))
      order by k.created_at desc, k.id desc limit $6 offset $3`,
-    [tenantId, like, offset, product, orderNumber, limit],
+    [tenantId, like, offset, product, orderNumber, limit, label],
   );
 }
