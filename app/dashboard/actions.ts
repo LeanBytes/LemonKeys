@@ -12,7 +12,9 @@ import {
   emailKey,
   issueKey,
   type IssuedKey,
+  LINKED_TWICE,
   type Product,
+  updateProducts,
 } from "@/lib/issuing";
 import { buyerChange, labelsChange, updateKeyFields } from "@/lib/keys";
 import { importFromLemonSqueezy, listStores, refreshInstances } from "@/lib/lemonsqueezy";
@@ -203,33 +205,51 @@ export async function disconnectPayments(fd: FormData) {
   });
 }
 
-export async function saveProduct(fd: FormData) {
+const saleRefOf = (fd: FormData, field: string) => {
+  const ref = str(fd, field, 100) || null;
+  if (ref && !/^[\w-]+$/.test(ref)) throw new Error("Use the product's ID at your payment provider.");
+  return ref;
+};
+
+// The product list has one form: every row's fields end in its product's id.
+export async function saveProducts(fd: FormData) {
   const t = await requireTenant();
   await act("/dashboard", async () => {
-    const saleRef = str(fd, "sale_ref", 100) || null;
-    if (saleRef && !/^[\w-]+$/.test(saleRef)) throw new Error("Use the product's ID at your payment provider.");
-    const values = [t.id, intOrNull(str(fd, "activation_limit")), intOrNull(str(fd, "expires_after_days")), saleRef];
-    const id = Number(str(fd, "id"));
-    if (id) {
-      await q("update products set activation_limit = $2, expires_after_days = $3, sale_ref = $4 where tenant_id = $1 and id = $5", [
-        ...values,
+    const rows = fd.getAll("id").map((v) => {
+      const id = Number(v);
+      return {
         id,
-      ]);
-      return "Product saved.";
-    }
+        activation_limit: intOrNull(str(fd, `activation_limit_${id}`)),
+        expires_after_days: intOrNull(str(fd, `expires_after_days_${id}`)),
+        sale_ref: saleRefOf(fd, `sale_ref_${id}`),
+      };
+    });
+    await updateProducts(t.id, rows);
+    return "Products saved.";
+  });
+}
+
+export async function addProduct(fd: FormData) {
+  const t = await requireTenant();
+  await act("/dashboard", async () => {
+    const saleRef = saleRefOf(fd, "sale_ref");
+    const values = [t.id, intOrNull(str(fd, "activation_limit")), intOrNull(str(fd, "expires_after_days")), saleRef];
     const name = str(fd, "product_name", 200);
     if (!name) throw new Error("Product name is required.");
     await assertPlan(t.id);
     // Apps tell sellers apart by these IDs (keys are looked up across all sellers), so they must be unique across LemonKeys.
     // New products count from 10^9 + their row id: Lemon Squeezy's IDs, kept on import, are far below that and stop growing
     // with its shutdown. The store ID is the seller's existing one, or for a first product its own number.
-    await q(
+    const added = await q(
       `insert into products (id, tenant_id, activation_limit, expires_after_days, sale_ref, product_name, variant_name, store_id, product_id, variant_id)
        select n, $1::text, $2::int, $3::int, $4::text, $5::text, $6::text,
          coalesce((select max(store_id) from products where tenant_id = $1), 1000000000 + n), 1000000000 + n, 1000000000 + n
-       from (select nextval(pg_get_serial_sequence('products', 'id')) as n) s`,
+       from (select nextval(pg_get_serial_sequence('products', 'id')) as n) s
+       where not exists (select 1 from products where tenant_id = $1 and sale_ref = $4)
+       returning id`,
       [...values, name, str(fd, "variant_name", 200) || "Default"],
     );
+    if (!added.length) throw new Error(LINKED_TWICE);
     return "Product added.";
   });
 }

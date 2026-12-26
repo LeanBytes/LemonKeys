@@ -14,6 +14,7 @@ registerHooks({
 });
 const { claim, connect, connectionsOf, disconnect, handleWebhook, saleProducts } = await import("../lib/sales.ts");
 const { pool, q } = await import("../lib/db.ts");
+const { LINKED_TWICE, updateProducts } = await import("../lib/issuing.ts");
 const { decrypt, encrypt } = await import("../lib/secrets.ts");
 
 const APP = "https://lemonkeys.test";
@@ -307,4 +308,42 @@ test("a stored key that no longer decrypts blocks neither the dashboard nor disc
   assert.equal(await claim({ id: tenant }, { payment_id: "pay_1" }), null);
   await disconnect(tenant, c.id);
   assert.deepEqual(await dodo(), []);
+});
+
+test("Products: one save sets every row, and a product at a provider sells one product only", async () => {
+  const seller = `test-${randomUUID()}`;
+  await q("insert into tenants (id) values ($1)", [seller]);
+  try {
+    const [a, b] = await q(
+      `insert into products (tenant_id, store_id, product_id, product_name, variant_id, sale_ref)
+       values ($1, $2, $2, 'Old store app', $2, 'pro_app'), ($1, $2 + 1, $2 + 1, 'New store app', $2 + 1, null) returning id`,
+      [seller, n + 10],
+    );
+    const rows = () =>
+      q("select product_name, activation_limit, expires_after_days, sale_ref from products where tenant_id = $1 order by id", [seller]);
+    // Moving the link to the other row in the same save is fine, and every row's fields are saved.
+    await updateProducts(seller, [
+      { id: a.id, activation_limit: 2, expires_after_days: null, sale_ref: null },
+      { id: b.id, activation_limit: 3, expires_after_days: 365, sale_ref: "pro_app" },
+    ]);
+    assert.deepEqual(await rows(), [
+      { product_name: "Old store app", activation_limit: 2, expires_after_days: null, sale_ref: null },
+      { product_name: "New store app", activation_limit: 3, expires_after_days: 365, sale_ref: "pro_app" },
+    ]);
+    // Both rows sold as the same product: a purchase gets one key, so the save is refused as a whole.
+    await assert.rejects(
+      updateProducts(seller, [
+        { id: a.id, activation_limit: 5, expires_after_days: null, sale_ref: "pro_app" },
+        { id: b.id, activation_limit: 3, expires_after_days: 365, sale_ref: "pro_app" },
+      ]),
+      { message: LINKED_TWICE },
+    );
+    // Also when the row that has the link isn't part of the save.
+    await assert.rejects(updateProducts(seller, [{ id: a.id, activation_limit: 5, expires_after_days: null, sale_ref: "pro_app" }]), {
+      message: LINKED_TWICE,
+    });
+    assert.equal((await rows())[0].activation_limit, 2);
+  } finally {
+    await q("delete from tenants where id = $1", [seller]);
+  }
 });

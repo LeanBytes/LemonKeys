@@ -1,8 +1,13 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { LogoMark } from "@/components/ui";
+import { requireTenant } from "@/lib/auth";
+import { START_COOKIE } from "@/lib/site";
 import { signOut } from "./actions";
+import { migrates } from "./onboarding";
 
-export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
+export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
+  const migrating = migrates(await requireTenant(), (await cookies()).get(START_COOKIE)?.value);
   return (
     <div className="min-h-screen bg-zinc-50">
       <header className="border-b border-zinc-200 bg-white">
@@ -12,6 +17,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
             <LogoMark />
           </Link>
           <Link href="/dashboard">Overview</Link>
+          {migrating && <Link href="/dashboard/migration">Migration</Link>}
           <Link href="/dashboard/keys">Keys</Link>
           <Link href="/docs">Docs</Link>
           <Link href="/dashboard/settings">Settings</Link>

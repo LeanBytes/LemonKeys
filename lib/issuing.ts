@@ -19,6 +19,24 @@ export type Product = {
   store_name?: string | null; // the Lemon Squeezy store's name, where a list joins it in
 };
 
+// A purchase gets one key, so a product at a payment provider sells one product at most.
+export const LINKED_TWICE = "Link each product at your payment provider to one product only: a purchase gets one key.";
+
+// Saves the dashboard's product list in one go, refused as a whole if it would link a provider's product twice.
+export async function updateProducts(tenantId: string, rows: Pick<Product, "id" | "activation_limit" | "expires_after_days" | "sale_ref">[]) {
+  const links = await q<Pick<Product, "id" | "sale_ref">>("select id, sale_ref from products where tenant_id = $1", [tenantId]);
+  const refs = new Map(links.map((p) => [p.id, p.sale_ref]));
+  for (const r of rows) if (refs.has(r.id)) refs.set(r.id, r.sale_ref);
+  const linked = [...refs.values()].filter((ref) => ref !== null);
+  if (new Set(linked).size < linked.length) throw new Error(LINKED_TWICE);
+  await q(
+    `update products p set activation_limit = r.activation_limit, expires_after_days = r.expires_after_days, sale_ref = r.sale_ref
+     from jsonb_to_recordset($2::jsonb) as r(id int, activation_limit int, expires_after_days int, sale_ref text)
+     where p.tenant_id = $1 and p.id = r.id`,
+    [tenantId, JSON.stringify(rows)],
+  );
+}
+
 export type IssuedKey = {
   id: number;
   key: string;

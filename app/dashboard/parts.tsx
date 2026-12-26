@@ -16,12 +16,12 @@ import {
   importLemonSqueezy,
   issueManualKey,
   openBillingPortal,
+  addProduct,
   saveEmailSettings,
-  saveProduct,
+  saveProducts,
   sendTestEmail,
   startCheckout,
 } from "./actions";
-import { CheckKey } from "./check-key";
 import { LsImportForm } from "./ls-import-form";
 
 export const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
@@ -84,11 +84,6 @@ export const products = (tenantId: string) =>
 
 const n = (v: number) => v.toLocaleString("en");
 
-export function lsSummary(t: Tenant, c: Counts) {
-  const keys = c.imported_test ? `${n(c.imported - c.imported_test)} live and ${n(c.imported_test)} test keys` : `${n(c.imported)} keys`;
-  return `${keys} imported, ${t.ls_api_key || t.ls_test_api_key ? "syncing" : `last on ${day(t.ls_synced_at)}`}.`;
-}
-
 export function LsSettings({ t, c }: { t: Tenant; c: Counts }) {
   const rows = [
     ["Live mode", t.ls_api_key, c.imported - c.imported_test],
@@ -128,14 +123,6 @@ export function LsSettings({ t, c }: { t: Tenant; c: Counts }) {
           <summary className="cursor-pointer text-zinc-600">Import keys</summary>
           <div className="mt-3">
             <LsImportForm test={!t.ls_test_api_key} live={!t.ls_api_key} />
-          </div>
-        </details>
-      )}
-      {c.imported > 0 && (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-zinc-600">Check a key</summary>
-          <div className="mt-3">
-            <CheckKey />
           </div>
         </details>
       )}
@@ -192,6 +179,12 @@ export function PlanPicker({ t, valid }: { t: Tenant; valid: number }) {
 }
 
 const label = (c: Pick<Connection, "provider" | "test_mode">) => `${PROVIDERS[c.provider]}${c.test_mode ? " (test mode)" : ""}`;
+
+// "Paddle" when every connection is Paddle, for sentences like "its product at Paddle".
+export function providerName(conns: Connection[]) {
+  const names = new Set(conns.map((c) => PROVIDERS[c.provider]));
+  return names.size === 1 ? [...names][0] : "your payment provider";
+}
 
 // Where buyers land after paying, to see their key at once. Paddle adds nothing to a success URL: its checkout callback does.
 function SuccessUrl({ c }: { c: Connection }) {
@@ -271,13 +264,13 @@ export function Payments({ t, conns }: { t: Tenant; conns: Connection[] }) {
 type Options = { label: string; items: { id: string; name: string }[] }[] | null;
 
 // A dropdown of the products in every connected account, or a plain ID field when none could list them.
-function SaleProductField({ options, value, label: name }: { options: Options; value: string | null; label: string }) {
+function SaleProductField({ options, value, name, label }: { options: Options; value: string | null; name: string; label: string }) {
   if (!options) {
-    return <input name="sale_ref" aria-label={name} defaultValue={value ?? ""} placeholder="Product ID at your provider" className="input" />;
+    return <input name={name} aria-label={label} defaultValue={value ?? ""} placeholder="Product ID at your provider" className="input" />;
   }
   return (
-    <select name="sale_ref" aria-label={name} defaultValue={value ?? ""} className="input">
-      <option value="">Not sold yet</option>
+    <select name={name} aria-label={label} defaultValue={value ?? ""} className="input">
+      <option value="">Not linked</option>
       {options.map((g) => (
         <optgroup key={g.label} label={g.label}>
           {g.items.map((o) => (
@@ -292,67 +285,68 @@ function SaleProductField({ options, value, label: name }: { options: Options; v
   );
 }
 
-const cols = "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem_7rem_5rem]";
+const cols = "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem_7rem]";
 
-// Asks the payment providers for the seller's products only when it renders: the overview never does.
+// One form with one Save for every row. Asks the payment providers for the seller's products only when it renders: the
+// overview never does.
 export async function ProductList({ products, conns }: { products: Product[]; conns: Connection[] }) {
   const lists = await saleProducts(conns);
   const groups = conns.flatMap((c, i) => (lists[i] ? [{ label: label(c), items: lists[i] }] : []));
   const options: Options = groups.length ? groups : null;
+  const at = `Product at ${providerName(conns)}`;
   return (
-    <div className="space-y-2">
-      {products.length > 0 && !products.some((p) => p.sale_ref) && (
-        <p className="muted">Pick what each one is sold as: only linked products get a key at checkout.</p>
-      )}
+    <div className="space-y-4">
       {products.length > 0 && (
-        <div className={`hidden gap-3 text-xs text-zinc-500 sm:grid ${cols}`}>
-          <span>Product</span>
-          <span>Sold as</span>
-          <span>Activations</span>
-          <span>Valid for (days)</span>
-        </div>
+        <form action={saveProducts} className="space-y-2">
+          <div className={`hidden gap-3 text-xs text-zinc-500 sm:grid ${cols}`}>
+            <span>Product</span>
+            <span>{at}</span>
+            <span>Activations</span>
+            <span>Valid for (days)</span>
+          </div>
+          {products.map((p) => {
+            const name = `${p.product_name} · ${p.variant_name}`;
+            return (
+              <div key={p.id} className={`grid items-center gap-3 ${cols}`}>
+                <input type="hidden" name="id" value={p.id} />
+                <span className="text-sm font-medium">
+                  {name}
+                  <span className="block text-xs font-normal text-zinc-500">
+                    {p.store_name && `${p.store_name} · `}product_id {p.product_id}
+                    {p.variant_id !== p.product_id && ` · variant_id ${p.variant_id}`}
+                  </span>
+                </span>
+                <SaleProductField options={options} value={p.sale_ref} name={`sale_ref_${p.id}`} label={`${at}, for ${name}`} />
+                <input
+                  name={`activation_limit_${p.id}`}
+                  type="number"
+                  min="1"
+                  aria-label={`Activations for ${name}`}
+                  defaultValue={p.activation_limit ?? ""}
+                  placeholder="Unlimited"
+                  className="input"
+                />
+                <input
+                  name={`expires_after_days_${p.id}`}
+                  type="number"
+                  min="1"
+                  aria-label={`Days ${name} is valid for`}
+                  defaultValue={p.expires_after_days ?? ""}
+                  placeholder="Forever"
+                  className="input"
+                />
+              </div>
+            );
+          })}
+          <Submit className="btn-light">Save</Submit>
+        </form>
       )}
-      {products.map((p) => {
-        const name = `${p.product_name} · ${p.variant_name}`;
-        return (
-          <form key={p.id} action={saveProduct} className={`grid items-center gap-3 ${cols}`}>
-            <input type="hidden" name="id" value={p.id} />
-            <span className="text-sm font-medium">
-              {name}
-              <span className="block text-xs font-normal text-zinc-500">
-                {p.store_name && `${p.store_name} · `}product_id {p.product_id}
-                {p.variant_id !== p.product_id && ` · variant_id ${p.variant_id}`}
-              </span>
-            </span>
-            <SaleProductField options={options} value={p.sale_ref} label={`Sold as, for ${name}`} />
-            <input
-              name="activation_limit"
-              type="number"
-              min="1"
-              aria-label={`Activations for ${name}`}
-              defaultValue={p.activation_limit ?? ""}
-              placeholder="Unlimited"
-              className="input"
-            />
-            <input
-              name="expires_after_days"
-              type="number"
-              min="1"
-              aria-label={`Days ${name} is valid for`}
-              defaultValue={p.expires_after_days ?? ""}
-              placeholder="Forever"
-              className="input"
-            />
-            <Submit className="btn-light">Save</Submit>
-          </form>
-        );
-      })}
       <details open={products.length === 0} className="rounded-lg border border-dashed border-zinc-300 p-3">
         <summary className="cursor-pointer text-sm font-medium">Add a product</summary>
-        <form action={saveProduct} className="mt-3 grid items-end gap-3 sm:grid-cols-3">
+        <form action={addProduct} className="mt-3 grid items-end gap-3 sm:grid-cols-3">
           <input name="product_name" aria-label="Product name" required placeholder="Product name" className="input" />
           <input name="variant_name" aria-label="Variant name" placeholder="Variant (Default)" className="input" />
-          <SaleProductField options={options} value={null} label="Sold as" />
+          <SaleProductField options={options} value={null} name="sale_ref" label={at} />
           <input name="activation_limit" aria-label="Activations" type="number" min="1" placeholder="Activations: unlimited" className="input" />
           <input name="expires_after_days" aria-label="Valid for days" type="number" min="1" placeholder="Valid for days: forever" className="input" />
           <Submit>Add product</Submit>

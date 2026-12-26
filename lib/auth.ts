@@ -128,11 +128,14 @@ export type Tenant = {
 export async function requireTenant(): Promise<Tenant> {
   const user = await currentUser();
   if (!user) redirect("/login");
-  const [t] = await q(
+  let [t] = await q(
     `with ins as (insert into tenants (id) values ($1) on conflict (id) do nothing returning *)
      select * from ins union all select * from tenants where id = $1 limit 1`,
     [user.id],
   );
+  // A new account's first page calls this twice at once (layout and page). The call that loses the insert waits for the
+  // other one's row, but its statement's snapshot predates that row: read it again.
+  if (!t) [t] = await q("select * from tenants where id = $1", [user.id]);
   if (user.email && t.email !== user.email) await q("update tenants set email = $2 where id = $1", [user.id, user.email]);
   return { ...t, email: user.email };
 }
