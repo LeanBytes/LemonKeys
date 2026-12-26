@@ -28,9 +28,11 @@ Polar and Dodo Payments can issue license keys of their own. Leave that off for 
 
 ## Link your products
 
-Each product is a row under **Link your products** (**Add your products** if you started without Lemon Squeezy). Pick what
-sells it in **Sold as** and choose **Save**. The list shows the products of every connected account. Only checkouts of linked
-products get keys; anything else in the cart is left alone.
+Each product is a row under **Link your products** on the **Migration** page, or under **Add your products** if you started
+without Lemon Squeezy, and later under **Settings → Products**. Pick the product that sells it in the **Product at …** column
+and choose **Save**, which saves every row. The list shows the products of every connected account. A purchase gets one key,
+so each product at your provider can be linked to one product only. Only checkouts of linked products get keys; anything
+else in the cart is left alone.
 
 - **Imported from Lemon Squeezy:** every variant is a row. New keys carry the same store, product and variant IDs as the keys
   you sold on Lemon Squeezy, so your app's `meta.product_id` checks keep passing.
@@ -38,8 +40,8 @@ products get keys; anything else in the cart is left alone.
   it.
 
 Per row you also set **Activations** (blank means unlimited) and **Valid for (days)** (blank means forever, or until the
-subscription ends). If LemonKeys can't list your products, **Sold as** takes the ID instead: a Stripe product (`prod_…`) or
-price (`price_…`), a Paddle product (`pro_…`) or price (`pri_…`), a Polar product ID, or a Dodo Payments product (`pdt_…`).
+subscription ends). If LemonKeys can't list your products, **Product at …** takes the ID instead: a Stripe product (`prod_…`)
+or price (`price_…`), a Paddle product (`pro_…`) or price (`pri_…`), a Polar product ID, or a Dodo Payments product (`pdt_…`).
 
 ## What happens on each event
 

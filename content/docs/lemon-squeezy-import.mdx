@@ -10,8 +10,8 @@ description: What the one-click Lemon Squeezy import copies, how webhooks keep b
 2. In the LemonKeys dashboard, choose **Migrate from Lemon Squeezy**, paste each key into its field under **Import from Lemon
    Squeezy** and choose **Import keys**.
 
-The import is idempotent: run **Sync now** under **Settings** any time to pick up changes. It never touches activations
-created in LemonKeys.
+The import is idempotent: run **Sync now** on the **Migration** page any time to pick up changes. It never touches
+activations created in LemonKeys.
 
 ## Several stores
 
@@ -32,8 +32,9 @@ left. You can also delete yours any time with **Disconnect**, and revoke the key
 ## Test mode
 
 A Lemon Squeezy API key only sees its own mode, so the import asks for one key per mode. To add the other mode later, open
-**Settings → Lemon Squeezy → Import keys**. Test and live keys then sync side by side, so the test keys your app's tests and
-debug builds use keep working. They answer with `"test_mode": true`, as on Lemon Squeezy, and don't count toward your plan.
+**Migration → Import from Lemon Squeezy → Import keys**. Test and live keys then sync side by side, so the test keys your
+app's tests and debug builds use keep working. They answer with `"test_mode": true`, as on Lemon Squeezy, and don't count
+toward your plan.
 
 ## What gets copied
 
@@ -56,8 +57,8 @@ is the only way to get keys and activations out.
 The import registers a webhook in each store it imports for `license_key_created` and `license_key_updated`, signed with your account's
 secret. New and changed keys then arrive within seconds.
 
-Webhooks are only registered when the instance has a public https `APP_URL`. After setting it, click **Sync now** under **Settings** to register
-them. See [webhooks](/docs/webhooks).
+Webhooks are only registered when the instance has a public https `APP_URL`. After setting it, click **Sync now** on the
+**Migration** page to register them. See [webhooks](/docs/webhooks).
 
 ## Running both in parallel
 
